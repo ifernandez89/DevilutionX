@@ -5,8 +5,34 @@
 
 .retro-nav-wrapper {
     position: relative;
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     z-index: 100000;
+}
+
+.retro-nav-support {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding-inline: 6px;
+    border-radius: 6px;
+    color: #e2e8f0;
+    font: 600 12px/1 system-ui, sans-serif;
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.retro-nav-support:hover,
+.retro-nav-support:focus-visible {
+    color: #fff;
+    text-decoration: underline;
+}
+
+.retro-nav-support:focus-visible {
+    outline: 2px solid #a5b4fc;
+    outline-offset: -2px;
 }
 
 .retro-nav-trigger {
@@ -310,6 +336,15 @@
 
 /* Responsive Mobile Header Simplification */
 @media (max-width: 860px) {
+    header:has(> .header-actions > #retro-nav-slot),
+    .header-actions:has(> #retro-nav-slot) {
+        flex-wrap: wrap;
+    }
+
+    .header-actions:has(> #retro-nav-slot) {
+        max-width: 100%;
+    }
+
     .header-actions a.btn-secondary {
         display: none !important;
     }

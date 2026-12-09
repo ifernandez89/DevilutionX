@@ -434,6 +434,7 @@
                     <span>🎮 RETRO HUB</span>
                     <span class="nav-arrow">▼</span>
                 </button>
+                <a class="retro-nav-support" href="https://cafecito.app/ifernandez89" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">&#9749;</span> Cafecito</a>
                 <div class="retro-nav-dropdown" id="retroNavDropdown" role="menu">
                     ${pwaInstallHTML}
                     ${categoriesHTML}
@@ -451,7 +452,7 @@
             const link = document.createElement('link');
             link.id = 'retro-nav-css';
             link.rel = 'stylesheet';
-            link.href = `${BASE_PATH}assets/retro-nav/retro-nav.css?v=retro-hub-v8`;
+            link.href = `${BASE_PATH}assets/retro-nav/retro-nav.css?v=retro-hub-v9`;
             document.head.appendChild(link);
         }
 

@@ -7,6 +7,10 @@
 
 #include <cstdint>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #ifdef USE_SDL3
 #include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_render.h>
@@ -290,6 +294,13 @@ void RenderPresent()
 		SDL_RenderPresent(renderer);
 
 #if defined(__EMSCRIPTEN__)
+		if (PalSurface != nullptr && Palette != nullptr) {
+			EM_ASM({
+				if (window.nightmarePresent)
+					window.nightmarePresent($0, $1, $2, $3, $4, $5);
+			}, PalSurface->pixels, PalSurface->pitch, Palette->colors,
+			    ControlMode == ControlTypes::VirtualGamepad, PalSurface->w, PalSurface->h);
+		}
 		LimitFrameRate();
 #else
 		if (*GetOptions().Graphics.frameRateControl != FrameRateControl::VerticalSync) {

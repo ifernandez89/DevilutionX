@@ -92,7 +92,7 @@ public:
 private:
 	GBufferManager();
 
-	bool enabled_ = true;
+	bool enabled_ = false;
 	int width_ = 640;
 	int height_ = 480;
 	int targetScale_ = 3; // Default Ultra HD 3x (1440p)

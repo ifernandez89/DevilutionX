@@ -480,6 +480,7 @@ endif()
 add_devilutionx_object_library(libdevilutionx_light_render
   engine/render/light_render.cpp
 )
+target_link_dependencies(libdevilutionx_light_render PRIVATE tl DevilutionX::SDL fmt::fmt)
 
 add_devilutionx_object_library(libdevilutionx_lighting
   lighting.cpp

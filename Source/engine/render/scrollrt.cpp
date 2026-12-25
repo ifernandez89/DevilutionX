@@ -5,9 +5,16 @@
  */
 #include "engine/render/scrollrt.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #ifdef USE_SDL3
 #include <SDL3/SDL_keyboard.h>
@@ -31,6 +38,7 @@
 #include "engine/displacement.hpp"
 #include "engine/dx.h"
 #include "engine/palette.h"
+#include "engine/lighting_defs.hpp"
 #include "engine/point.hpp"
 #include "engine/random.hpp"
 #include "engine/render/clx_render.hpp"
@@ -55,6 +63,7 @@
 #include "levels/dun_tile.hpp"
 #include "levels/gendung.h"
 #include "levels/tile_properties.hpp"
+#include "levels/trigs.h"
 #include "lighting.h"
 #include "lua/lua_global.hpp"
 #include "minitext.h"
@@ -75,6 +84,7 @@
 #include "stores.h"
 #include "towners.h"
 #include "utils/attributes.h"
+#include "utils/clx_decode.hpp"
 #include "utils/display.h"
 #include "utils/is_of.hpp"
 #include "utils/log.hpp"
@@ -330,6 +340,69 @@ void DrawCursor(const Surface &out)
 	DrawSoftwareCursor(out, cursPosition + Displacement { 0, cursSize.height - 1 }, pcurs);
 }
 
+#ifdef __EMSCRIPTEN__
+// One vec4 per visible emitter. A zero radius terminates the shader loop.
+struct SpellLight {
+	float x, y, radius, kind;
+};
+static_assert(sizeof(SpellLight) == 4 * sizeof(float));
+std::array<SpellLight, 8> SpellLights;
+size_t SpellLightCount;
+
+void RecordSpellLight(const Missile &missile, Point center)
+{
+	if (SpellLightCount == SpellLights.size() || *GetOptions().Graphics.zoom
+	    || center.x < 0 || center.y < 0 || center.x >= gnScreenWidth || center.y >= gnViewportHeight)
+		return;
+	float kind;
+	float radius = 54.0F;
+	switch (missile._mitype) {
+	case MissileID::Fireball:
+	case MissileID::Immolation:
+	case MissileID::MagmaBallExplosion:
+	case MissileID::ApocalypseBoom:
+	case MissileID::DiabloApocalypseBoom:
+		radius = 84.0F;
+		[[fallthrough]];
+	case MissileID::Firebolt:
+	case MissileID::FireWall:
+	case MissileID::FlameWave:
+	case MissileID::Inferno:
+	case MissileID::FireArrow:
+	case MissileID::FireballBow:
+	case MissileID::MagmaBall:
+	case MissileID::RingOfFire:
+		kind = 0;
+		break;
+	case MissileID::Lightning:
+	case MissileID::LightningWall:
+	case MissileID::LightningArrow:
+	case MissileID::LightningBow:
+	case MissileID::ChainLightning:
+	case MissileID::ThinLightning:
+	case MissileID::ChargedBolt:
+	case MissileID::ChargedBoltBow:
+	case MissileID::NovaBall:
+		kind = 1;
+		break;
+	case MissileID::Acid:
+	case MissileID::AcidPuddle:
+	case MissileID::AcidSplat:
+		kind = 2;
+		break;
+	case MissileID::HolyBolt:
+	case MissileID::HolyBoltBow:
+	case MissileID::FlashTop:
+	case MissileID::FlashBottom:
+		kind = 3;
+		break;
+	default:
+		return;
+	}
+	SpellLights[SpellLightCount++] = { static_cast<float>(center.x), static_cast<float>(center.y), radius, kind };
+}
+#endif
+
 /**
  * @brief Render a missile sprite
  * @param out Output buffer
@@ -344,6 +417,11 @@ void DrawMissilePrivate(const Surface &out, const Missile &missile, Point target
 
 	const Point missileRenderPosition { targetBufferPosition + missile.position.offsetForRendering - Displacement { missile._miAnimWidth2, 0 } };
 	const ClxSprite sprite = (*missile._miAnimData)[missile._miAnimFrame - 1];
+#ifdef __EMSCRIPTEN__
+	if (leveltype == DTYPE_TOWN || IsTileLit(missile.position.tile))
+		RecordSpellLight(missile, missileRenderPosition + Displacement { sprite.width() / 2, -sprite.height() / 2 });
+#endif
+	nightmare::neural::GBufferManager::Instance().StampSemanticRect(missileRenderPosition.x, missileRenderPosition.y - sprite.height() + 1, sprite.width(), sprite.height(), nightmare::neural::SemanticId::Missile, std::clamp(static_cast<float>(targetBufferPosition.y) / out.h(), 0.0F, 1.0F), 255);
 	if (missile._miUniqTrans != 0) {
 		ClxDrawTRN(out, missileRenderPosition, sprite, Monsters[missile._misource].uniqueMonsterTRN.get());
 	} else if (missile._miLightFlag) {
@@ -704,6 +782,261 @@ void DrawCell(const Surface &out, const Lightmap lightmap, Point tilePosition, P
 }
 
 /**
+ * @brief Light level used for rendering; tiles outside the player's line of sight are fully dark.
+ */
+int RenderLightLevel(Point tilePosition)
+{
+	// The town is fully lit and has no vision rays; everywhere else only visible tiles are drawn.
+	if (leveltype == DTYPE_TOWN || !*GetOptions().Graphics.perPixelLighting || !*GetOptions().Graphics.lineOfSightLighting)
+		return std::min<int>(dLight[tilePosition.x][tilePosition.y], LightsMax);
+	return IsTileLit(tilePosition) ? std::min<int>(dLight[tilePosition.x][tilePosition.y], LightsMax) : LightsMax;
+}
+
+// Light grid handed to the lightmap builder, masked by the player's line of sight.
+uint8_t renderLights[MAXDUNX][MAXDUNY];
+
+// Whether the lightmap shades the player's light per pixel instead of per tile.
+bool UsePerPixelShadows()
+{
+	return *GetOptions().Graphics.perPixelLighting && *GetOptions().Graphics.lineOfSightLighting
+	    && leveltype != DTYPE_TOWN && MyPlayer != nullptr && MyPlayer->lightId >= 0 && MyPlayer->lightId < MAXLIGHTS;
+}
+
+// Tiles the player's vision reaches; the lightmap falls back to it away from its edges.
+bool renderVisibility[MAXDUNX][MAXDUNY];
+LightmapShadows lightmapShadows;
+
+/**
+ * @brief Marks the tiles the hero's light reaches, for the per-pixel shadow pass: the lightmap
+ * shadows whole tiles outside this mask and tests the edge tiles per pixel.
+ *
+ * Walls are the only limit; the falloff already fades the light out, and a radius would cut in
+ * whole-tile steps. DoVision's 23-ray fan also misses tiles at this radius, which would show as
+ * dark tiles.
+ */
+void MarkLightVisibility(Point lightTile)
+{
+	constexpr int Reach = NumLightRadiuses;
+	for (int x = std::max(0, lightTile.x - Reach); x <= std::min(MAXDUNX - 1, lightTile.x + Reach); x++) {
+		for (int y = std::max(0, lightTile.y - Reach); y <= std::min(MAXDUNY - 1, lightTile.y + Reach); y++)
+			renderVisibility[x][y] = !IsLightShadowed(lightmapShadows.lightPosition, { x * 32, y * 32 });
+	}
+}
+
+/**
+ * @brief Whether an object is left out of the sprite shadows.
+ */
+bool SkipsShadow(const Object &object)
+{
+	// Shortcut: a closed door is part of the wall and a mushroom patch is flat on the ground, so
+	// neither casts a shadow of its own. Add other excluded types here as they turn up.
+	return (object.isDoor() && object._oVar4 == 0) // DOOR_CLOSED
+	    || object._otype == _object_id::OBJ_MUSHPATCH;
+}
+
+// Pixels and outline of the sprites that cast a shadow this frame.
+std::vector<uint8_t> shadowSpritePixels;
+std::vector<SpriteShadow> shadowSprites;
+
+/**
+ * @brief Decodes the opaque pixels of a sprite frame into shadowSpritePixels.
+ * @return Offset of the frame in shadowSpritePixels.
+ */
+size_t DecodeSpriteShadow(const ClxSprite &sprite)
+{
+	const size_t count = static_cast<size_t>(sprite.width()) * sprite.height();
+	const size_t start = shadowSpritePixels.size();
+	shadowSpritePixels.resize(start + count, 0);
+	uint8_t *mask = shadowSpritePixels.data() + start;
+	const uint8_t *src = sprite.pixelData();
+	const uint8_t *end = src + sprite.pixelDataSize();
+	size_t pixel = 0;
+	while (src < end && pixel < count) {
+		const uint8_t control = *src++;
+		if (!IsClxOpaque(control)) {
+			pixel += control;
+		} else if (IsClxOpaqueFill(control)) {
+			const uint8_t width = GetClxOpaqueFillWidth(control);
+			const bool opaque = *src++ != 0;
+			for (uint8_t i = 0; i < width && pixel < count; i++)
+				mask[pixel++] = opaque ? 1 : 0;
+		} else {
+			const uint8_t width = GetClxOpaquePixelsWidth(control);
+			for (uint8_t i = 0; i < width && pixel < count; i++)
+				mask[pixel++] = src[i] != 0 ? 1 : 0;
+			src += width;
+		}
+	}
+	return start;
+}
+
+/**
+ * @brief Collects the objects and monsters whose sprite casts its outline on the floor.
+ */
+void MarkSpriteShadows(Point lightTile)
+{
+	constexpr int Reach = NumLightRadiuses;
+	shadowSpritePixels.clear();
+	shadowSprites.clear();
+	struct Pending {
+		Point base;
+		int width;
+		int height;
+		size_t offset;
+	};
+	std::vector<Pending> pending;
+	for (int x = std::max(0, lightTile.x - Reach); x <= std::min(MAXDUNX - 1, lightTile.x + Reach); x++) {
+		for (int y = std::max(0, lightTile.y - Reach); y <= std::min(MAXDUNY - 1, lightTile.y + Reach); y++) {
+			const Object *object = FindObjectAtPosition({ x, y });
+			if (object == nullptr || SkipsShadow(*object) || !object->_oAnimData || object->_oAnimFrame <= 0)
+				continue;
+			const ClxSprite sprite = object->currentSprite();
+			const Displacement offset = object->getRenderingOffset(sprite, { x, y });
+			const Point base { x * 32 + (2 * offset.deltaY + offset.deltaX) / 2, y * 32 + (2 * offset.deltaY - offset.deltaX) / 2 };
+			const size_t shadowOffset = DecodeSpriteShadow(sprite);
+			pending.push_back({ base, sprite.width(), sprite.height(), shadowOffset });
+		}
+	}
+	for (size_t i = 0; i < ActiveMonsterCount; i++) {
+		const Monster &monster = Monsters[ActiveMonsters[i]];
+		if (!monster.animInfo.sprites || !IsTileLit(monster.position.tile))
+			continue;
+		// A hidden monster is not drawn, so its outline must not give it away either.
+		if ((monster.flags & MFLAG_HIDDEN) != 0)
+			continue;
+		const Point tile = monster.position.tile;
+		if (std::abs(tile.x - lightTile.x) > Reach || std::abs(tile.y - lightTile.y) > Reach)
+			continue;
+		const ClxSprite sprite = monster.animInfo.currentSprite();
+		Point base { tile.x * 32, tile.y * 32 };
+		if (monster.isWalking()) {
+			const Displacement offset = GetOffsetForWalking(monster.animInfo, monster.direction);
+			base.x += (2 * offset.deltaY + offset.deltaX) / 2;
+			base.y += (2 * offset.deltaY - offset.deltaX) / 2;
+		}
+		const size_t offset = DecodeSpriteShadow(sprite);
+		pending.push_back({ base, sprite.width(), sprite.height(), offset });
+	}
+	if (leveltype != DTYPE_TOWN && pDungeonCels != nullptr) {
+		for (int x = std::max(0, lightTile.x - Reach); x <= std::min(MAXDUNX - 1, lightTile.x + Reach); x++) {
+			for (int y = std::max(0, lightTile.y - Reach); y <= std::min(MAXDUNY - 1, lightTile.y + Reach); y++) {
+				const Point tile { x, y };
+				// Solid tiles that do not block light are low obstacles standing on the floor, like
+				// stalagmites. All their micro blocks can hold pixels above the floor: the part above
+				// the base diamond is the object.
+				if (!TileHasAny(tile, TileProperties::Solid) || TileHasAny(tile, TileProperties::BlockLight))
+					continue;
+				const uint16_t piece = dPiece[x][y];
+				if (piece == 0 || piece >= MAXTILES)
+					continue;
+				// Stairways are recessed into the floor: what is drawn above them is not an
+				// object standing on it, so it casts no shadow.
+				if (IsStairwayPiece(piece))
+					continue;
+				const MICROS &micros = DPieceMicros[piece];
+				int topBlock = -1;
+				for (int block = 0; block < MicroTileLen; block++) {
+					if (micros.mt[block].hasValue())
+						topBlock = block;
+				}
+				if (topBlock < 0)
+					continue;
+				const int width = TILE_WIDTH;
+				const int height = TILE_HEIGHT * (topBlock / 2 + 1) + (TILE_HEIGHT / 2);
+				const size_t start = shadowSpritePixels.size();
+				shadowSpritePixels.resize(start + static_cast<size_t>(width) * height, 0);
+				uint8_t *mask = shadowSpritePixels.data() + start;
+				for (int block = 0; block < MicroTileLen; block++) {
+					const LevelCelBlock levelCelBlock = micros.mt[block];
+					if (!levelCelBlock.hasValue())
+						continue;
+					MarkTileFrame(GetDunFrame(pDungeonCels.get(), levelCelBlock.frame()), levelCelBlock.type(), mask, width,
+					    (block & 1) * (TILE_WIDTH / 2), (block / 2) * TILE_HEIGHT);
+				}
+				if (std::find(mask, mask + width * height, 1) == mask + width * height) {
+					shadowSpritePixels.resize(start);
+					continue;
+				}
+				// The floor point under the base diamond's top corner: half a tile back in both axes.
+				const Point base { x * 32 - 16, y * 32 - 16 };
+				pending.push_back({ base, width, height, start });
+			}
+		}
+	}
+	const uint8_t *pixels = shadowSpritePixels.data();
+	for (const Pending &entry : pending)
+		shadowSprites.push_back(SpriteShadow { entry.base, entry.width, entry.height, pixels + entry.offset });
+}
+
+/**
+ * @brief Whether the light reaches an open tile (e.g. floor tile) next to this wall tile.
+ *
+ * A wall tile still has to be lit on the side the light hits, even though its own test says
+ * "in shadow".
+ */
+bool HasVisibleFloorAround(Point tile)
+{
+	for (int deltaX = -1; deltaX <= 1; deltaX++) {
+		for (int deltaY = -1; deltaY <= 1; deltaY++) {
+			const Point neighbour { tile.x + deltaX, tile.y + deltaY };
+			if (InDungeonBounds(neighbour) && !TileHasAny(neighbour, TileProperties::BlockLight) && renderVisibility[neighbour.x][neighbour.y])
+				return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * @brief A wall tile's centre is inside the wall: its face takes the light of the floor in front of it.
+ */
+void MarkVisibleWallFaces(Point lightTile)
+{
+	constexpr int Reach = NumLightRadiuses;
+	for (int x = std::max(0, lightTile.x - Reach); x <= std::min(MAXDUNX - 1, lightTile.x + Reach); x++) {
+		for (int y = std::max(0, lightTile.y - Reach); y <= std::min(MAXDUNY - 1, lightTile.y + Reach); y++) {
+			if (TileHasAny({ x, y }, TileProperties::BlockLight) && !renderVisibility[x][y])
+				renderVisibility[x][y] = HasVisibleFloorAround({ x, y });
+		}
+	}
+}
+
+/**
+ * @brief Prepares the lighting the frame is drawn with: the light level of every tile (tiles the
+ * hero cannot see are dark) and, with per-pixel shadows, the hero's light position, radius and
+ * reach, which the lightmap uses to cast his shadow from the right spot.
+ */
+void UpdateRenderLights()
+{
+	const bool perPixelShadows = UsePerPixelShadows();
+	for (int x = 0; x < MAXDUNX; x++) {
+		for (int y = 0; y < MAXDUNY; y++) {
+			// The per-pixel shadow test replaces the tile mask, so it needs the unoccluded light.
+			renderLights[x][y] = perPixelShadows ? std::min<uint8_t>(dLight[x][y], LightsMax) : static_cast<uint8_t>(RenderLightLevel({ x, y }));
+		}
+	}
+	if (!perPixelShadows)
+		return;
+	const Light &light = Lights[MyPlayer->lightId];
+	lightmapShadows.lightPosition = LightSubTilePosition(light.position.tile, light.position.offset);
+	lightmapShadows.lightRadius = std::min<uint8_t>(light.radius, NumLightRadiuses - 1);
+	lightmapShadows.tileVisible = renderVisibility;
+
+	std::memset(renderVisibility, 0, sizeof(renderVisibility));
+	MarkLightVisibility(light.position.tile);
+	MarkVisibleWallFaces(light.position.tile);
+	lightmapShadows.lightHeight = std::clamp(*GetOptions().Graphics.lightHeight, 8, 32);
+	lightmapShadows.spriteBlur = std::clamp(*GetOptions().Graphics.spriteBlur, 0, 8);
+	lightmapShadows.spriteWiden = std::clamp(*GetOptions().Graphics.spriteWiden, 0, 4);
+	lightmapShadows.spriteBounce = std::clamp(*GetOptions().Graphics.spriteBounce, 0, 100);
+	if (*GetOptions().Graphics.spriteShadows) {
+		MarkSpriteShadows(light.position.tile);
+		lightmapShadows.sprites = shadowSprites;
+	} else {
+		lightmapShadows.sprites = {};
+	}
+}
+
+/**
  * @brief Render a floor tile.
  * @param out Target buffer
  * @param lightmap Per-pixel light buffer
@@ -712,7 +1045,7 @@ void DrawCell(const Surface &out, const Lightmap lightmap, Point tilePosition, P
  */
 void DrawFloorTile(const Surface &out, const Lightmap &lightmap, Point tilePosition, Point targetBufferPosition)
 {
-	const int lightTableIndex = std::clamp(static_cast<int>(dLight[tilePosition.x][tilePosition.y]), 0, 15);
+	const int lightTableIndex = RenderLightLevel(tilePosition);
 
 	const uint8_t *tbl = LightTables[lightTableIndex].data();
 #ifdef _DEBUG
@@ -852,11 +1185,11 @@ void DrawMonsterHelper(const Surface &out, Point tilePosition, Point targetBuffe
 void DrawDungeon(const Surface &out, const Lightmap &lightmap, Point tilePosition, Point targetBufferPosition)
 {
 	assert(InDungeonBounds(tilePosition));
-	const int lightTableIndex = std::clamp(static_cast<int>(dLight[tilePosition.x][tilePosition.y]), 0, 15);
+	const int lightTableIndex = RenderLightLevel(tilePosition);
 
 	float normDepth = std::clamp((tilePosition.x + tilePosition.y) / (2.0f * MAXDUNX), 0.0f, 1.0f);
 	uint8_t lightVal = static_cast<uint8_t>(std::clamp(255 - lightTableIndex * 16, 0, 255));
-	nightmare::neural::GBufferManager::Instance().StampDiamondTile(targetBufferPosition, nightmare::neural::SemanticId::Wall, normDepth, lightVal);
+	nightmare::neural::GBufferManager::Instance().StampDiamondTile(targetBufferPosition, IsWall(tilePosition) ? nightmare::neural::SemanticId::Wall : nightmare::neural::SemanticId::Floor, normDepth, lightVal);
 
 	DrawCell(out, lightmap, tilePosition, targetBufferPosition, lightTableIndex);
 
@@ -978,7 +1311,6 @@ void DrawDungeon(const Surface &out, const Lightmap &lightmap, Point tilePositio
 		}
 	}
 
-	nightmare::neural::GBufferManager::Instance().StampSemanticRect(targetBufferPosition.x - 16, targetBufferPosition.y - 16, 32, 32, nightmare::neural::SemanticId::Missile, normDepth, 255);
 	DrawMissile(out, tilePosition, targetBufferPosition, false, lightTableIndex);
 
 	if (object != nullptr && !object->_oPreFlag) {
@@ -1151,7 +1483,7 @@ void DrawDirtTile(const Surface &out, const Lightmap &lightmap, Point tilePositi
 		return;
 	}
 
-	const int lightTableIndex = std::clamp(static_cast<int>(dLight[sample.x][sample.y]), 0, 15);
+	const int lightTableIndex = RenderLightLevel(sample);
 
 	// Let the normal dungeon tile renderer compose the full tile
 	DrawCell(out, lightmap, sample, targetBufferPosition, lightTableIndex);
@@ -1323,6 +1655,7 @@ void DrawGame(const Surface &fullOut, Point position, Displacement offset)
 	}
 
 	UpdateMissilesRendererData();
+	UpdateRenderLights();
 
 	// Draw areas moving in and out of the screen
 	if (MyPlayer->isWalking()) {
@@ -1357,7 +1690,7 @@ void DrawGame(const Surface &fullOut, Point position, Displacement offset)
 	Lightmap lightmap = Lightmap::build(*GetOptions().Graphics.perPixelLighting, position, Point {} + offset,
 	    gnScreenWidth, gnViewportHeight, rows, columns,
 	    out.at(0, 0), out.pitch(), LightTables, FullyLitLightTable, FullyDarkLightTable,
-	    dLight, MicroTileLen);
+	    renderLights, MicroTileLen, UsePerPixelShadows() ? &lightmapShadows : nullptr);
 
 	DrawFloor(out, lightmap, position, Point {} + offset, rows, columns);
 	DrawTileContent(out, lightmap, position, Point {} + offset, rows, columns);
@@ -1398,14 +1731,29 @@ void DrawGame(const Surface &fullOut, Point position, Displacement offset)
  */
 void DrawView(const Surface &out, Point startPosition)
 {
+	if (nightmare::neural::DatasetDumper::Instance().IsEnabled())
+		nightmare::neural::GBufferManager::Instance().SetEnabled(true);
 	nightmare::neural::GBufferManager::Instance().BeginFrame(out.w(), out.h());
-	nightmare::neural::GBufferManager::Instance().SetCurrentBiome(static_cast<nightmare::neural::DungeonBiome>(std::clamp(static_cast<int>(leveltype), 0, 6)));
+	nightmare::neural::GBufferManager::Instance().SetCurrentBiome(leveltype == DTYPE_NEST ? nightmare::neural::DungeonBiome::Hive : leveltype == DTYPE_CRYPT ? nightmare::neural::DungeonBiome::Crypt : static_cast<nightmare::neural::DungeonBiome>(leveltype));
 #ifdef _DEBUG
 	DebugCoordsMap.clear();
 #endif
 	Displacement offset = {};
 	CalcFirstTilePosition(startPosition, offset);
+#ifdef __EMSCRIPTEN__
+	SpellLightCount = 0;
+	SpellLights.fill({});
+#endif
 	DrawGame(out, startPosition, offset);
+#ifdef __EMSCRIPTEN__
+	// Capture the indexed world after zoom, before the automap, panels and cursor.
+	// The page compares it to the finished frame so UI pixels keep their original colors.
+	EM_ASM({
+		if (window.nightmareWorld)
+			window.nightmareWorld($0, $1, $2, $3, $4, $5, $6, $7);
+	}, out.at(0, 0), out.pitch(), out.w(), out.h(), GetMainPanel().position.y - 17,
+	    static_cast<int>(leveltype), IsLeftPanelOpen() || IsRightPanelOpen() || AutomapActive, SpellLights.data());
+#endif
 	if (AutomapActive) {
 		DrawAutomap(out.subregionY(0, gnViewportHeight));
 	}
@@ -1673,6 +2021,90 @@ void OptionShowFPSChanged()
 const auto OptionChangeHandlerShowFPS = (GetOptions().Graphics.showFPS.SetValueChangedCallback(OptionShowFPSChanged), true);
 
 } // namespace
+
+/**
+ * @brief Row of the tile's base diamond (0 = bottom of the base block row) at a cell column.
+ */
+int DiamondEdgeRow(int column)
+{
+	return column < TILE_WIDTH / 2 ? (DunFrameHeight / 2 - 1) + column / 2
+	                               : (DunFrameHeight + DunFrameHeight / 2 - 1) - column / 2;
+}
+
+/**
+ * @brief Marks the pixels of one dungeon tile micro frame that stand above the floor.
+ *
+ * Pixels inside the tile's base diamond are floor; the rest is the object drawn on the tile.
+ * @param src Frame data in the re-encoded dungeon CEL layout.
+ * @param type Shape and encoding of the frame.
+ * @param mask Shadow mask, rows bottom row first.
+ * @param stride Width of the mask in pixels.
+ * @param col Left column of the micro frame in the mask.
+ * @param rowBase Cell row of the micro frame's bottom row, counted from the floor row's bottom.
+ */
+void MarkTileFrame(const uint8_t *src, TileType type, uint8_t *mask, int stride, int col, int rowBase)
+{
+	const auto mark = [&](int y, int x0, int width) {
+		for (int x = x0; x < x0 + width; x++) {
+			const int column = col + x;
+			const int z = rowBase + y - DiamondEdgeRow(column);
+			if (z > 0)
+				mask[static_cast<size_t>(z) * stride + column] = 1;
+		}
+	};
+	switch (type) {
+	case TileType::Square:
+		for (int y = 0; y < DunFrameHeight; y++)
+			mark(y, 0, DunFrameWidth);
+		break;
+	case TileType::TransparentSquare:
+		for (int y = 0; y < DunFrameHeight; y++) {
+			int x = 0;
+			while (x < DunFrameWidth) {
+				const int8_t run = static_cast<int8_t>(*src++);
+				if (run > 0) {
+					mark(y, x, run);
+					src += run;
+					x += run;
+				} else {
+					x -= run;
+				}
+			}
+		}
+		break;
+	case TileType::LeftTriangle:
+	case TileType::RightTriangle: {
+		const bool left = type == TileType::LeftTriangle;
+		int width = 0;
+		for (int y = 0; y < 16; y++) {
+			width += 2;
+			mark(y, left ? DunFrameWidth - width : 0, width);
+			src += width;
+		}
+		for (int y = 16; y < DunFrameTriangleHeight; y++) {
+			width -= 2;
+			mark(y, left ? DunFrameWidth - width : 0, width);
+			src += width;
+		}
+		break;
+	}
+	case TileType::LeftTrapezoid:
+	case TileType::RightTrapezoid: {
+		const bool left = type == TileType::LeftTrapezoid;
+		int width = 0;
+		for (int y = 0; y < 16; y++) {
+			width += 2;
+			mark(y, left ? DunFrameWidth - width : 0, width);
+			src += width;
+		}
+		for (int y = 16; y < DunFrameHeight; y++) {
+			mark(y, 0, DunFrameWidth);
+			src += DunFrameWidth;
+		}
+		break;
+	}
+	}
+}
 
 Displacement GetOffsetForWalking(const AnimationInfo &animationInfo, const Direction dir, bool cameraMode /*= false*/)
 {

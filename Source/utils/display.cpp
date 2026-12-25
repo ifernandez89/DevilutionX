@@ -613,6 +613,7 @@ bool SpawnWindow(const char *lpWindowName)
 #else
 	int flags = SDL_WINDOW_ALLOW_HIGHDPI;
 #endif
+#ifndef __EMSCRIPTEN__
 	if (*GetOptions().Graphics.upscale) {
 		if (*GetOptions().Graphics.fullscreen) {
 #ifdef USE_SDL3
@@ -625,6 +626,11 @@ bool SpawnWindow(const char *lpWindowName)
 	} else if (*GetOptions().Graphics.fullscreen) {
 		flags |= SDL_WINDOW_FULLSCREEN;
 	}
+#else
+	if (*GetOptions().Graphics.upscale) {
+		flags |= SDL_WINDOW_RESIZABLE;
+	}
+#endif
 
 #ifdef USE_SDL3
 	if (*GetOptions().Graphics.upscale) {
@@ -811,6 +817,9 @@ void ReinitializeRenderer()
 
 void SetFullscreenMode()
 {
+#ifdef __EMSCRIPTEN__
+	return;
+#endif
 #ifdef USE_SDL1
 	Uint32 flags = ghMainWnd->flags ^ SDL_FULLSCREEN;
 	if (*GetOptions().Graphics.fullscreen) {
@@ -868,7 +877,12 @@ void ResizeWindow()
 	SetVideoModeToPrimary(*GetOptions().Graphics.fullscreen, windowSize.width, windowSize.height);
 #else
 	// For "true fullscreen" windows, the window resizes automatically based on the display mode
-	const bool trueFullscreen = *GetOptions().Graphics.fullscreen && !*GetOptions().Graphics.upscale;
+	const bool trueFullscreen =
+#ifdef __EMSCRIPTEN__
+	    false;
+#else
+	    *GetOptions().Graphics.fullscreen && !*GetOptions().Graphics.upscale;
+#endif
 	if (trueFullscreen) {
 		const SDL_DisplayMode displayMode = GetNearestDisplayMode(windowSize);
 #ifdef USE_SDL3
@@ -878,6 +892,7 @@ void ResizeWindow()
 #endif
 	}
 
+#ifndef __EMSCRIPTEN__
 	// Handle switching between "fake fullscreen" and "true fullscreen" when upscale is toggled
 	const bool upscaleChanged = *GetOptions().Graphics.upscale != (renderer != nullptr);
 	if (upscaleChanged && *GetOptions().Graphics.fullscreen) {
@@ -890,6 +905,7 @@ void ResizeWindow()
 		if (!*GetOptions().Graphics.fullscreen)
 			SDL_RestoreWindow(ghMainWnd); // Avoid window being maximized before resizing
 	}
+#endif
 
 	if (!trueFullscreen)
 		SDL_SetWindowSize(ghMainWnd, windowSize.width, windowSize.height);

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### ✨ Iluminación por Línea de Visión, Sombras Dinámicas y Filtro WebGPU HD 2x con Brillo de Hechizos (2026-12-24)
+
+#### Iluminación y Sombras Dinámicas (`Diablo` y `Hellfire`)
+- **Iluminación por Línea de Visión (`Line of Sight Lighting`)**: Las paredes bloquean la propagación de luz por píxel y por casilla, manteniendo iluminadas las caras frontales de los muros con degradado suave en los bordes de sombra (`Source/lighting.cpp`, `Source/engine/render/light_render.cpp`, `Source/engine/render/scrollrt.cpp`).
+- **Sombras Proyectadas de Sprites y Obstáculos (`Sprite Shadows`)**: Monstruos visibles, objetos y obstáculos bajos proyectan su silueta dinámica sobre el suelo desde la posición sub-casilla de la luz del héroe, excluyendo escaleras (`Source/levels/trigs.cpp`), puertas cerradas, parches de hongos y monstruos ocultos.
+- **Compatibilidad con Hellfire Preservada**: Se mantuvo fuera la rama upstream de extracción masiva de sombras (+800 archivos) para evitar conflictos con las tablas de recursos y la carga de personajes de Hellfire.
+- **Menú de Opciones y Protección de `diablo.ini`**: Se agregaron las opciones encadenadas `Line of Sight Lighting`, `Sprite Shadows`, `Light Height`, `Sprite Shadow Blur`, `Sprite Shadow Widen` y `Sprite Shadow Bounce` (`Source/options.h`, `Source/options.cpp`), con clamping seguro en `scrollrt.cpp` y `light_render.cpp` ante valores fuera de rango cargados manualmente desde `diablo.ini`.
+- **Pruebas Unitarias**: Se incorporaron `test/lighting_test.cpp` (incluyendo validación de límites de parámetros de sombra) y `test/tile_shadow_test.cpp` en `CMake/Tests.cmake`.
+
+#### Filtro Gráfico WebGPU `HD 2x` y Brillo Dinámico de Hechizos (`WebAssembly`)
+- **Pipeline WebGPU Scale2x Directo (`Packaging/emscripten/shaders/nightmare2x.js`, `nightmare2x.wgsl`)**: Lee los búferes indexados de 8 bits directamente desde SDL (`Source/engine/render/scrollrt.cpp`, `Source/engine/dx.cpp`), eliminando el readback de canvas, el bucle extra de animación y el costo en CPU de `GBufferManager` cuando el volcado de datasets está inactivo (`Source/nightmare/neural/gbuffer.hpp`).
+- **Separación Mundo / Interfaz y Soporte Panorámico**: Compara el cuadro del mundo con el cuadro final para mantener textos, pociones, orbes, cursor, automapa y paneles con sus colores originales intactos, ajustando dinámicamente el recorte del filtro y del clima tanto en 4:3 como en 16:9.
+- **Clima Contextual por Bioma**: La lluvia y los relámpagos se activan únicamente en Tristram (`leveltype == DTYPE_TOWN`) y se desactivan automáticamente en mazmorras/Cripta o al abrir paneles.
+- **Brillo de Hechizos en Pantalla (`spellGlow`)**: Emisores dinámicos por posición en pantalla para hechizos de fuego, rayo, ácido y luz sagrada tanto en Diablo como en Hellfire.
+- **Alineación de Pantalla Completa en Web**: En compilaciones `__EMSCRIPTEN__`, SDL utiliza la ventana redimensionable (`Source/utils/display.cpp`, `Source/options.cpp`) para delegar la pantalla completa real al botón de la página (`document.documentElement`), garantizando visibilidad y alineación 1:1 del filtro WebGPU y los efectos climáticos.
+- **Binarios WebAssembly Actualizados**: Recompilación en Release de `Packaging/emscripten/devilutionx.wasm` y `Packaging/emscripten/devilutionx.js` con parches de compatibilidad aplicados (`tools/patch_devilutionx_js.py`) y actualización de cachés en `Packaging/emscripten/index.html`.
+
+---
+
 ### 🔍 FASE 1.1 — Sistema de Debugging Visual y Logging Completo para PC Vivaz (2026-10-05)
 
 #### Corrección Crítica de Referencia de Variables (`fix(pc-vivaz)`)

@@ -25,6 +25,7 @@ set(tests
   effects_test
   inv_test
   items_test
+  lighting_test
   math_test
   missiles_test
   multi_logging_test
@@ -34,6 +35,7 @@ set(tests
   scrollrt_test
   stores_test
   tile_properties_test
+  tile_shadow_test
   timedemo_test
   townerdat_test
   writehero_test
@@ -121,7 +123,7 @@ target_link_dependencies(dun_render_benchmark PRIVATE libdevilutionx_so)
 target_link_dependencies(file_util_test PRIVATE libdevilutionx_file_util app_fatal_for_testing)
 target_link_dependencies(format_int_test PRIVATE libdevilutionx_format_int language_for_testing)
 target_link_dependencies(ini_test PRIVATE libdevilutionx_ini app_fatal_for_testing)
-target_link_dependencies(light_render_benchmark PRIVATE libdevilutionx_light_render DevilutionX::SDL libdevilutionx_surface libdevilutionx_paths app_fatal_for_testing)
+target_link_dependencies(light_render_benchmark PRIVATE libdevilutionx_so)
 target_link_dependencies(palette_blending_test PRIVATE libdevilutionx_palette_blending DevilutionX::SDL libdevilutionx_strings GTest::gmock app_fatal_for_testing)
 target_link_dependencies(palette_blending_benchmark
   PRIVATE

@@ -132,7 +132,7 @@
 			filter: none;
 		}
 
-		/* WebGPU Neural HD Canvas Overlay */
+		/* WebGPU Scale2x overlay */
 		#webgpuNeuralCanvas {
 			position: absolute;
 			top: 0;
@@ -145,11 +145,6 @@
 			image-rendering: pixelated;
 			pointer-events: none;
 			z-index: 6;
-			opacity: 0;
-			transition: opacity 0.25s ease;
-		}
-
-		body.remaster-enabled #webgpuNeuralCanvas {
 			opacity: 0;
 		}
 
@@ -183,49 +178,6 @@
 			opacity: 0;
 			mix-blend-mode: color-dodge;
 			transition: opacity 0.04s ease;
-		}
-
-		.remaster-bloom-layer {
-			position: absolute;
-			top: 0;
-			left: 0;
-			width: 100%;
-			height: 100%;
-			pointer-events: none;
-			background: radial-gradient(ellipse at center, rgba(255, 160, 50, 0.07) 0%, rgba(200, 80, 0, 0.02) 40%, rgba(0, 0, 0, 0) 75%);
-			mix-blend-mode: screen;
-			opacity: 0;
-			transition: opacity 0.3s ease;
-			z-index: 11;
-			animation: remasterTorchPulse 3.2s ease-in-out infinite alternate;
-		}
-
-		@keyframes remasterTorchPulse {
-			0% { opacity: 0.65; transform: scale(1.0); }
-			50% { opacity: 0.92; transform: scale(1.015); }
-			100% { opacity: 0.75; transform: scale(0.99); }
-		}
-
-		body.remaster-enabled .remaster-bloom-layer {
-			opacity: 1;
-		}
-
-		.remaster-scanline-layer {
-			position: absolute;
-			top: 0;
-			left: 0;
-			width: 100%;
-			height: 100%;
-			pointer-events: none;
-			background: linear-gradient(rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.18) 50%);
-			background-size: 100% 3px;
-			opacity: 0;
-			transition: opacity 0.3s ease;
-			z-index: 12;
-		}
-
-		body.remaster-enabled .remaster-scanline-layer {
-			opacity: 1;
 		}
 
 		/* Toast Notification */
@@ -891,7 +843,7 @@
 		<button class="ui-btn" id="caveBtn" title="Lanzar Cave Story (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('cavestory/index.html', '_blank', 'noopener,noreferrer')">🐰 Cave Story</button>
 		<button class="ui-btn" id="gensBtn" title="Lanzar Gens Sega Genesis (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('gens/index.html', '_blank', 'noopener,noreferrer')">🎮 Gens</button>
 		<button class="ui-btn" id="tinyCoreBtn" title="Lanzar Tiny Core Linux (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('minixp/index.html', '_blank', 'noopener,noreferrer')">🐧 Tiny Core</button>
-		<button class="ui-btn" id="remasterToggleBtn" title="Alternar Modo Neural Render (F2)">⚡ Neural Render: ON</button>
+		<button class="ui-btn" id="remasterToggleBtn" title="Alternar filtro gráfico y clima (F2)">⚡ Ambiente · F2</button>
 		<button class="ui-btn" id="fileManagerBtn" title="Administrador de Archivos">📁 File Manager</button>
 		<button class="ui-btn" id="debugHudBtn" title="Mostrar/Ocultar Métricas y Consola de Depuración (F3)">📊 Debug HUD</button>
 		<button class="ui-btn" id="fullscreenBtn" title="Pantalla Completa">⛶ Pantalla Completa</button>
@@ -1146,7 +1098,6 @@
 			<canvas id="rain-canvas"></canvas>
 			<div id="lightning-overlay"></div>
 			<div class="remaster-vignette-layer"></div>
-			<div class="remaster-scanline-layer"></div>
 		</div>
 	</div>
 
@@ -1302,7 +1253,7 @@
 
 				var renderModeEl = document.getElementById('hudRenderMode');
 				if (renderModeEl) {
-					var mode = (window.currentWebGPURenderMode === 1) ? '⚡ Neural HD' : '⚔️ Original';
+					var mode = (window.nightmareMode || 'Ambiente');
 					renderModeEl.textContent = mode;
 				}
 			},
@@ -1342,7 +1293,7 @@
 				lines.push('\nESTADO DEL SISTEMA:');
 				lines.push('- FPS Promedio: ' + this.currentFps + ' (' + this.avgFrameTime.toFixed(1) + ' ms)');
 				lines.push('- Memoria WebAssembly: ' + wasmBytes);
-				lines.push('- Render Mode: ' + ((window.currentWebGPURenderMode === 1) ? 'Neural HD' : 'Original'));
+				lines.push('- Render Mode: ' + ((window.nightmareMode || 'Ambiente')));
 				lines.push('- User Agent: ' + ua);
 				lines.push('\nÚLTIMOS 30 EVENTOS DEL MOTOR:');
 				var recent = this.logs.slice(-30);
@@ -1510,7 +1461,7 @@
 				if (text && window.DiagnosticSystem) window.DiagnosticSystem.addLog('INFO', text);
 			},
 			locateFile: function(path, prefix) {
-				if (path.endsWith('.wasm')) {
+				if (path.endsWith('.wasm') || path.endsWith('.data')) {
 					return prefix + path + '?v=' + Date.now();
 				}
 				return prefix + path;
@@ -1582,24 +1533,13 @@
 			}
 		}
 
-		// Remaster / Neural Render toggle logic (1: Neural Render ON, 0: Original 1996)
 		var remasterBtn = document.getElementById('remasterToggleBtn');
-		var renderModeState = 1; // 1: Neural Render, 0: Original 1996
-
+		var renderModeState = 1;
 		function updateRemasterUI() {
 			window.currentWebGPURenderMode = renderModeState;
-			if (renderModeState === 1) {
-				document.body.classList.add('remaster-enabled');
-				if (remasterBtn) remasterBtn.innerHTML = '⚡ Neural Render: ON';
-				showToast('⚡ Neural Render Activado (Color Grading, Niebla Atmosférica & Shaders)');
-			} else {
-				document.body.classList.remove('remaster-enabled');
-				if (remasterBtn) remasterBtn.innerHTML = '⚔️ Original: 1996';
-				showToast('⚔️ Modo Original 1996 Puro (Sin Shaders)');
-			}
-			if (window.setWebGPURenderMode) {
-				window.setWebGPURenderMode(renderModeState);
-			}
+			document.body.classList.toggle('remaster-enabled', !!renderModeState);
+			window.setWebGPURenderMode?.();
+			showToast(renderModeState ? 'Mejoras visuales activadas' : 'Filtro y clima desactivados');
 		}
 		window.currentWebGPURenderMode = 1;
 
@@ -1610,7 +1550,7 @@
 
 		if (remasterBtn) {
 			remasterBtn.addEventListener('click', toggleRemaster);
-			remasterBtn.innerHTML = '⚡ Neural Render: ON';
+			remasterBtn.innerHTML = '⚡ Ambiente · F2';
 		}
 
 		window.addEventListener('keydown', function(e) {
@@ -1673,265 +1613,6 @@
 			});
 		}
 
-		// Live WebGPU Neural HD Engine
-		(async function initLiveWebGPUEngine() {
-			var webgpuCanvas = document.getElementById('webgpuNeuralCanvas');
-			var gameCanvas = document.getElementById('canvas');
-			if (!webgpuCanvas || !gameCanvas || !navigator.gpu) return;
-
-			try {
-				const adapter = await navigator.gpu.requestAdapter();
-				if (!adapter) return;
-				const device = await adapter.requestDevice();
-				const context = webgpuCanvas.getContext('webgpu');
-				const presentationFormat = navigator.gpu.getPreferredCanvasFormat();
-
-				context.configure({
-					device: device,
-					format: presentationFormat,
-					alphaMode: 'premultiplied'
-				});
-
-				const shaderResp = await fetch('shaders/tristram_enhancer.wgsl');
-				const shaderCode = await shaderResp.text();
-				const shaderModule = device.createShaderModule({ code: shaderCode });
-
-				const sampler = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest' });
-				const uniformBuffer = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-
-				const w = 640, h = 480;
-				webgpuCanvas.width = w;
-				webgpuCanvas.height = h;
-
-				const desc = (format, usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT) => ({
-					size: [w, h],
-					format: format,
-					usage: usage,
-				});
-
-				const texRGB = device.createTexture(desc('rgba8unorm'));
-				const texDepth = device.createTexture(desc('r32float'));
-				const texLight = device.createTexture(desc('r8unorm'));
-				const texSemantic = device.createTexture(desc('r8unorm'));
-				
-				var textureRefreshCounter = 0;
-				var activeTextures = { texRGB, texDepth, texLight, texSemantic };
-
-				// Periodic texture recreation to prevent WebGPU memory fragmentation
-				function refreshTexturesIfNeeded() {
-					textureRefreshCounter++;
-					if (textureRefreshCounter >= 1800) { // Every 30 seconds at 60 FPS
-						textureRefreshCounter = 0;
-						try {
-							activeTextures.texRGB.destroy();
-							activeTextures.texDepth.destroy();
-							activeTextures.texLight.destroy();
-							activeTextures.texSemantic.destroy();
-						} catch(e) {}
-						
-						activeTextures.texRGB = device.createTexture(desc('rgba8unorm'));
-						activeTextures.texDepth = device.createTexture(desc('r32float'));
-						activeTextures.texLight = device.createTexture(desc('r8unorm'));
-						activeTextures.texSemantic = device.createTexture(desc('r8unorm'));
-						
-						// Re-populate synthetic data
-						device.queue.writeTexture({ texture: activeTextures.texDepth }, depthData, { bytesPerRow: w * 4 }, [w, h]);
-						device.queue.writeTexture({ texture: activeTextures.texLight }, lightData, { bytesPerRow: paddedRowBytes }, [w, h]);
-						device.queue.writeTexture({ texture: activeTextures.texSemantic }, semanticData, { bytesPerRow: paddedRowBytes }, [w, h]);
-						
-						return true;
-					}
-					return false;
-				}
-
-				// Pre-populate default synthetic depth and semantic maps
-				const paddedRowBytes = Math.ceil(w / 256) * 256;
-				const numPixels = w * h;
-				const depthData = new Float32Array(numPixels);
-				const lightData = new Uint8Array(paddedRowBytes * h);
-				const semanticData = new Uint8Array(paddedRowBytes * h);
-				const semPadded = new Uint8Array(paddedRowBytes * h);
-
-				for (let y = 0; y < h; y++) {
-					for (let x = 0; x < w; x++) {
-						const idx = y * w + x;
-						depthData[idx] = ((x + y * 1.2) / (w + h)) * 0.7 + 0.15;
-						const dstIdx = y * paddedRowBytes + x;
-						lightData[dstIdx] = 180;
-						semanticData[dstIdx] = (y < 240) ? 2 : 1; // Top walls, bottom floor
-					}
-				}
-
-				device.queue.writeTexture({ texture: texDepth }, depthData, { bytesPerRow: w * 4 }, [w, h]);
-				device.queue.writeTexture({ texture: texLight }, lightData, { bytesPerRow: paddedRowBytes }, [w, h]);
-				device.queue.writeTexture({ texture: texSemantic }, semanticData, { bytesPerRow: paddedRowBytes }, [w, h]);
-
-				const pipeline = device.createRenderPipeline({
-					layout: 'auto',
-					vertex: { module: shaderModule, entryPoint: 'vs_main' },
-					fragment: { module: shaderModule, entryPoint: 'fs_main', targets: [{ format: presentationFormat }] },
-					primitive: { topology: 'triangle-list' }
-				});
-
-				const bindGroup = device.createBindGroup({
-					layout: pipeline.getBindGroupLayout(0),
-					entries: [
-						{ binding: 0, resource: { buffer: uniformBuffer } },
-						{ binding: 2, resource: texRGB.createView() },
-						{ binding: 3, resource: texDepth.createView() },
-						{ binding: 4, resource: texLight.createView() },
-						{ binding: 5, resource: texSemantic.createView() },
-					]
-				});
-				
-				var activeBindGroup = bindGroup;
-				var bindGroupRefreshNeeded = false;
-
-				var currentRenderMode = 1;
-				window.setWebGPURenderMode = function(mode) {
-					currentRenderMode = mode;
-				};
-
-				var startTime = performance.now();
-				var lastFrameTime = performance.now();
-				var avgFrameTime = 16.0;
-				var qualityTier = 1;
-				var frameCount = 0;
-
-				function renderWebGPUFrame() {
-					if (document.body.classList.contains('remaster-enabled') && gameCanvas.width > 0 && gameCanvas.height > 0) {
-						const now = performance.now();
-						const delta = now - lastFrameTime;
-						lastFrameTime = now;
-						frameCount++;
-						
-						// Periodic garbage collection hint every 300 frames (~5 seconds at 60 FPS)
-						if (frameCount % 300 === 0 && window.gc) {
-							try { window.gc(); } catch(e) {}
-						}
-						
-						if (delta > 0 && delta < 200) {
-							avgFrameTime = avgFrameTime * 0.95 + delta * 0.05;
-							if (avgFrameTime > 18.5) {
-								qualityTier = 0; // Fallback tier for older GPUs to maintain 60 FPS
-							} else if (avgFrameTime < 15.5) {
-								qualityTier = 1; // High fidelity tier: shadows, heat shimmer & mist
-							}
-						}
-						const timeSec = (now - startTime) * 0.001;
-
-						// Update Uniforms
-						const uData = new ArrayBuffer(64);
-						const uViewU32 = new Uint32Array(uData);
-						const uViewF32 = new Float32Array(uData);
-
-						uViewU32[0] = currentRenderMode;
-						uViewF32[1] = 0.5; // Split at 50%
-						uViewF32[2] = 1.4; // Light intensity
-						uViewF32[3] = 1.0; // Flame flicker
-						uViewF32[4] = 1.0; // Contact shadows
-						uViewF32[5] = 1.2; // Specular
-						let activeBiome = 0;
-						if (window.Module) {
-							if (typeof Module._Nightmare_GBuffer_GetBiome === 'function') {
-								try { activeBiome = Module._Nightmare_GBuffer_GetBiome(); } catch(e) {}
-							} else if (typeof Module._Nightmare_IsTown === 'function') {
-								try { activeBiome = (Module._Nightmare_IsTown() === 1) ? 0 : 1; } catch(e) {}
-							}
-						}
-						uViewF32[6] = timeSec;
-						uViewU32[7] = activeBiome;
-						uViewF32[8] = w;
-						uViewF32[9] = h;
-						uViewF32[10] = 320; // Bonfire center x
-						uViewF32[11] = 240; // Bonfire center y
-						uViewU32[12] = qualityTier;
-						uViewF32[13] = 0.70; // Rich 2.5D Atmospheric Ground Mist
-
-						device.queue.writeBuffer(uniformBuffer, 0, uData);
-
-						// Check if textures need refresh
-						if (refreshTexturesIfNeeded()) {
-							bindGroupRefreshNeeded = true;
-						}
-						
-						// Recreate bind group if textures were refreshed
-						if (bindGroupRefreshNeeded) {
-							activeBindGroup = device.createBindGroup({
-								layout: pipeline.getBindGroupLayout(0),
-								entries: [
-									{ binding: 0, resource: { buffer: uniformBuffer } },
-									{ binding: 2, resource: activeTextures.texRGB.createView() },
-									{ binding: 3, resource: activeTextures.texDepth.createView() },
-									{ binding: 4, resource: activeTextures.texLight.createView() },
-									{ binding: 5, resource: activeTextures.texSemantic.createView() },
-								]
-							});
-							bindGroupRefreshNeeded = false;
-						}
-
-						// Stream live C++ G-Buffer (Semantic & Depth) into WebGPU Textures
-						if (window.Module && Module.HEAPU8 && Module.HEAPU8.byteLength > 0 && typeof Module._Nightmare_GBuffer_GetSemantic === 'function') {
-							try {
-								if (typeof Module._Nightmare_GBuffer_IsEnabled === 'function' && !Module._Nightmare_GBuffer_IsEnabled()) {
-									Module._Nightmare_GBuffer_SetEnabled(1);
-								}
-								const semPtr = Module._Nightmare_GBuffer_GetSemantic();
-								const depthPtr = Module._Nightmare_GBuffer_GetDepth();
-								const maxByte = Module.HEAPU8.byteLength;
-								if (semPtr > 0 && depthPtr > 0 && (depthPtr % 4 === 0) && semPtr + w * h <= maxByte && depthPtr + w * h * 4 <= maxByte) {
-									const semView = Module.HEAPU8.subarray(semPtr, semPtr + w * h);
-									const depthView = new Float32Array(Module.HEAPU8.buffer, depthPtr, w * h);
-									for (let y = 0; y < h; y++) {
-										semPadded.set(semView.subarray(y * w, (y + 1) * w), y * paddedRowBytes);
-									}
-									device.queue.writeTexture({ texture: activeTextures.texSemantic }, semPadded, { bytesPerRow: paddedRowBytes }, [w, h]);
-									device.queue.writeTexture({ texture: activeTextures.texDepth }, depthView, { bytesPerRow: w * 4 }, [w, h]);
-								}
-							} catch(e) {}
-						}
-
-						// Copy live SDL game frame into WebGPU Texture (throttled to avoid excessive GPU uploads)
-						if ((frameCount % 2 === 0) && (window.latestGamePixels || (window.DiagnosticSystem && window.DiagnosticSystem.totalFrames > 0))) {
-							try {
-								device.queue.copyExternalImageToTexture(
-									{ source: gameCanvas },
-									{ texture: activeTextures.texRGB },
-									[w, h]
-								);
-							} catch(e) {}
-						}
-
-						// Render WGSL Shader pass
-						const commandEncoder = device.createCommandEncoder();
-						const textureView = context.getCurrentTexture().createView();
-
-						const renderPass = commandEncoder.beginRenderPass({
-							colorAttachments: [{
-								view: textureView,
-								clearValue: { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
-								loadOp: 'clear',
-								storeOp: 'store',
-							}]
-						});
-
-						renderPass.setPipeline(pipeline);
-						renderPass.setBindGroup(0, activeBindGroup);
-						renderPass.draw(3, 1, 0, 0);
-						renderPass.end();
-
-						device.queue.submit([commandEncoder.finish()]);
-					}
-
-					requestAnimationFrame(renderWebGPUFrame);
-				}
-
-				requestAnimationFrame(renderWebGPUFrame);
-				console.log('[NIGHTMARE] Live WebGPU Game Enhancer initialized successfully.');
-			} catch(err) {
-				console.warn('[NIGHTMARE] WebGPU live enhancer failed, using 2D fallback:', err);
-			}
-		})();
 		// Fullscreen button logic
 		document.getElementById('fullscreenBtn').addEventListener('click', function () {
 			if (!document.fullscreenElement) {
@@ -2074,7 +1755,7 @@
 						this.width = 1.5;
 					}
 
-					var hudLimit = (this.layer === 2) ? height * 0.98 : height * 0.95;
+					var hudLimit = (this.layer === 2) ? height * 0.71 : height * 0.70;
 					this.floorY = height * 0.60 + Math.random() * (hudLimit - height * 0.60);
 				}
 
@@ -2091,7 +1772,7 @@
 						}
 					}
 
-					var maxLimit = (this.layer === 2) ? height * 0.98 : height * 0.95;
+					var maxLimit = (this.layer === 2) ? height * 0.71 : height * 0.70;
 					if (this.y >= this.floorY || this.y > maxLimit) {
 						// Ground impact
 						if (this.y <= maxLimit && Math.random() > 0.45) {
@@ -2186,7 +1867,7 @@
 
 			// Thunderstorm Double-Flash Lighting Engine
 			function triggerDiabloLightning() {
-				if (!document.body.classList.contains('remaster-enabled') || document.hidden) {
+				if (!window.nightmareWeather || document.hidden) {
 					setTimeout(triggerDiabloLightning, 8000 + Math.random() * 10000);
 					return;
 				}
@@ -2225,7 +1906,7 @@
 			var _RAIN_THROTTLE_FACTOR = 0.45; // 45% of full pool (~111 drops vs 246)
 
 			function weatherLoop() {
-				if (!document.body.classList.contains('remaster-enabled') || document.hidden) {
+				if (!window.nightmareWeather || document.hidden) {
 					ctx.clearRect(0, 0, width, height);
 					if (lightning) lightning.style.opacity = 0;
 					requestAnimationFrame(weatherLoop);
@@ -2521,12 +2202,11 @@
 		});
 
 	</script>
-	<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
-	<script src="neural_infer.js"></script>
+	<script src="shaders/nightmare2x.js?v=2"></script>
 	<script type='text/javascript' src="file-manager.js?v=tristram-112-v26"></script>
 	<script src="assets/retro-nav/retro-nav.js?v=retro-hub-v9"></script>
 	<script src="assets/mobile-controls/virtual-gamepad.js?v=gb-v8"></script>
-	<script async type="text/javascript" src="devilutionx.js?v=tristram-112-v26"></script>
+	<script async type="text/javascript" src="devilutionx.js?v=nightmare-hd-28"></script>
 </body>
 
 </html>

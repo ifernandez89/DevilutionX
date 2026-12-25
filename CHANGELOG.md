@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### 🛒 Tiendas Visuales estilo Diablo II, Retrato del Gólem, Toque Directo Móvil y Mejoras Comunitarias (2026-12-24)
+
+#### Tiendas Visuales estilo Diablo II (`#8434` + correcciones posteriores)
+- **Interfaz de Tiendas en Grilla (`Source/qol/visual_store.cpp`, `Source/stores.cpp`)**: Compra y venta visual en grilla para Griswold, Adria, Pepin y Wirt con el inventario abierto en paralelo, botones de reparación individual y **Repair All**, precios flotantes y soporte completo de mando.
+- **Opción Unificada `Store UI` (`f79af12ea`)**: Combina los modos *Text-only list*, *List with item graphics* y *Visual grid*, configurado por defecto en **`Visual grid`** para que la mejora sea visible de inmediato.
+- **Correcciones y Assets**: Incluye `fix leave shack` (`7ebd4ed90`), limpieza de advertencias (`a4d36840c`), marcado del alijo como modificado tras identificar/reparar/recargar/aceitar (`bd4ed470a`) y los nuevos sprites `assets/data/store.clx`, `repairAllBtn.clx`, `repairSingleBtn.clx` y `tabBtnUp.clx`.
+
+#### Retrato del Gólem, Audio de Hellfire, Velocidad, Móvil y Post-Diablo
+- **Retrato del Gólem y Fixes de Grupo (`#8729`, `#8725`)**: Muestra un retrato con barra de vida para el Gólem invocado (activado por defecto en modo `Players and summons`), corrige la división por cero en barras de maná (p. ej. Bárbaro), aplica `.trn` a los retratos y agrega offsets por clase en `assets/txtdata/classes/*/sprites.tsv`.
+- **Sanitizer de Audio de `hellfire.mpq` (`#8745`)**: Nuevo `Source/engine/fbbsanitizer.{cpp,hpp}` conectado a `Source/engine/sound.cpp` para corregir datos de audio corruptos en Hellfire.
+- **Atajos Rebindables de Velocidad (`96e23fa4b`)**: Permite configurar teclas en un jugador para subir, bajar o restablecer la velocidad de juego con indicador temporal en pantalla (`Target speed: N ticks/s`).
+- **Toque Directo en el Mundo (`#8872`)**: En pantallas táctiles, tocar o mantener presionado el escenario actúa como clic izquierdo (caminar/atacar/arrastrar) sin interferir con los botones virtuales.
+- **Continuar tras Derrotar a Diablo (`#8870`)**: Nueva opción *Continue After Diablo* en **Settings → Gameplay** para seguir jugando en un jugador después de derrotar a Diablo en lugar de finalizar la partida.
+- **Binarios WebAssembly Actualizados**: Recompilación en Release de `Packaging/emscripten/devilutionx.wasm`, `devilutionx.js` (parcheado con `tools/patch_devilutionx_js.py`) y `devilutionx.data` con todos los assets nuevos, más actualización de cache-busting en `Packaging/emscripten/index.html`.
+
+---
+
 ### ✨ Iluminación por Línea de Visión, Sombras Dinámicas y Filtro WebGPU HD 2x con Brillo de Hechizos (2026-12-24)
 
 #### Iluminación y Sombras Dinámicas (`Diablo` y `Hellfire`)

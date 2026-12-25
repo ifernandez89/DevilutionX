@@ -161,6 +161,7 @@ set(libdevilutionx_SRCS
   qol/itemlabels.cpp
   qol/monhealthbar.cpp
   qol/stash.cpp
+  qol/visual_store.cpp
   qol/xpbar.cpp
 
   quests/validation.cpp
@@ -203,6 +204,7 @@ endif()
 
 add_devilutionx_object_library(libdevilutionx_assets
   engine/assets.cpp
+  engine/fbbsanitizer.cpp
 )
 target_link_dependencies(libdevilutionx_assets PUBLIC
   DevilutionX::SDL

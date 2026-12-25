@@ -27,6 +27,7 @@
 
 #include "appfat.h"
 #include "engine/assets.hpp"
+#include "engine/fbbsanitizer.hpp"
 #include "game_mode.hpp"
 #include "levels/gendung.h"
 #include "nightmare/world/level_atmosphere.hpp"
@@ -72,6 +73,8 @@ tl::expected<void, std::string> LoadAudioFile(const char *path, bool stream, Sou
 	std::string foundPath = GetMp3Path(path);
 	AssetRef ref = FindAsset(foundPath.c_str());
 	if (!ref.ok()) {
+		if (IsFbbAsset(path))
+			SanitizeFbbAsset();
 		ref = FindAsset(path);
 		foundPath = path;
 		isMp3 = false;

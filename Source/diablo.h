@@ -74,7 +74,7 @@ extern Point MousePosition;
 
 extern bool gbRunGameResult;
 extern bool ReturnToMainMenu;
-extern bool gbProcessPlayers;
+extern DVL_API_FOR_TEST bool gbProcessPlayers;
 extern DVL_API_FOR_TEST bool gbLoadGame;
 extern bool cineflag;
 /* These are defined in fonts.h */
@@ -86,8 +86,18 @@ extern char gszProductName[64];
 
 extern PlayerActionType LastPlayerAction;
 
+constexpr int MinGameSpeed = 20;
+constexpr int MaxGameSpeed = 50;
+
+void SetGameSpeed(int speed);
+bool IsGameSpeedIndicatorVisible();
+
 void InitKeymapActions();
 void SetCursorPos(Point position);
+// Left mouse press and release at the cursor, for input devices that only report clicks
+// (the gamepad click action and touch input).
+void SimulateLeftMouseDown(uint16_t modState);
+void SimulateLeftMouseUp(uint16_t modState);
 void FreeGameMem();
 bool StartGame(bool bNewGame, bool bSinglePlayer);
 [[noreturn]] void diablo_quit(int exitStatus);
@@ -100,7 +110,14 @@ void diablo_focus_unpause();
 bool PressEscKey();
 void DisableInputEventHandler(const SDL_Event &event, uint16_t modState);
 tl::expected<void, std::string> LoadGameLevel(bool firstflag, lvl_entry lvldir);
-bool IsDiabloAlive(bool playSFX);
+/** @brief Whether defeating Diablo should trigger the original game ending. */
+bool ShouldEndGameOnDiabloDeath();
+/** @brief Whether player processing should be enabled when loading a game. */
+bool ShouldProcessPlayers(bool playSFX);
+/** @brief Whether a completed singleplayer save needs the continuation option enabled. */
+bool CompletedSaveRequiresContinuation();
+/** @brief Exit the rejected load without saving and request a notice in the main menu. */
+bool RejectCompletedGameLoad();
 void PrintScreen(SDL_Keycode vkey);
 
 /**
@@ -118,7 +135,7 @@ extern bool DebugDisableNetworkTimeout;
 /**
  * @brief Specifies what game logic step is currently executed
  */
-extern GameLogicStep gGameLogicStep;
+extern DVL_API_FOR_TEST GameLogicStep gGameLogicStep;
 
 #ifdef __UWP__
 void setOnInitialized(void (*)());

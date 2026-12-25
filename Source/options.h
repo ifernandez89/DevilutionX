@@ -89,6 +89,26 @@ enum class Resampler : uint8_t {
 #endif
 };
 
+enum class StoreUi : uint8_t {
+	/** @brief Vanilla Diablo UI. */
+	Text = 0,
+	/** @brief Show item graphics to the left of item descriptions in store menus. */
+	ListWithItemGraphics = 1,
+	/** @brief Use visual grid-based store UI instead of text-based menus. */
+	VisualGrid = 2,
+};
+
+enum class PartyPortraits : uint8_t {
+	/** @brief No party portraits. */
+	Disabled = 0,
+	/** @brief All other players. */
+	Players = 1,
+	/** @brief Summons. */
+	Summons = 2,
+	/** @brief All other players and summons. */
+	PlayersAndSummons = 3,
+};
+
 std::string_view ResamplerToString(Resampler resampler);
 std::optional<Resampler> ResamplerFromString(std::string_view resampler);
 
@@ -606,6 +626,8 @@ struct GameplayOptions : OptionCategoryBase {
 	OptionEntryInt<int> tickRate;
 	/** @brief Enable double walk speed when in town. */
 	OptionEntryBoolean runInTown;
+	/** @brief Keep the singleplayer game running after defeating Diablo. */
+	OptionEntryBoolean continueAfterDiablo;
 	/** @brief Do not let the mouse leave the application window. */
 	OptionEntryBoolean grabInput;
 	/** @brief Pause the game when focus is lost. */
@@ -624,14 +646,12 @@ struct GameplayOptions : OptionCategoryBase {
 	OptionEntryBoolean testBarbarian;
 	/** @brief Show the current level progress. */
 	OptionEntryBoolean experienceBar;
-	/** @brief Show item graphics to the left of item descriptions in store menus. */
-	OptionEntryBoolean showItemGraphicsInStores;
 	/** @brief Display current/max health values on health globe. */
 	OptionEntryBoolean showHealthValues;
 	/** @brief Display current/max mana values on mana globe. */
 	OptionEntryBoolean showManaValues;
 	/** @brief Enable the multiplayer party information display */
-	OptionEntryBoolean showMultiplayerPartyInfo;
+	OptionEntryEnum<PartyPortraits> showMultiplayerPartyInfo;
 	/** @brief Show enemy health at the top of the screen. */
 	OptionEntryBoolean enemyHealthBar;
 	/** @brief Displays item info in a floating box when hovering over an ite. */
@@ -678,6 +698,8 @@ struct GameplayOptions : OptionCategoryBase {
 	OptionEntryInt<int> numRejuPotionPickup;
 	/** @brief Number of Full Rejuvenating potions to pick up automatically */
 	OptionEntryInt<int> numFullRejuPotionPickup;
+	/** @brief Store user interface. */
+	OptionEntryEnum<StoreUi> storeUi;
 
 	/**
 	 * @brief If loading takes less than this value, skips displaying the loading screen.

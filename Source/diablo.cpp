@@ -3,17 +3,22 @@
  *
  * Implementation of the main game initialization functions.
  */
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <numeric>
+#include <optional>
 #include <string_view>
+#include <utility>
 
 #ifdef USE_SDL3
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_keycode.h>
+#include <SDL3/SDL_timer.h>
 #else
 #include <SDL.h>
+#include <SDL_timer.h>
 
 #ifdef USE_SDL1
 #include "utils/sdl2_to_1_2_backports.h"
@@ -24,6 +29,7 @@
 
 #include <config.h>
 
+#include "DiabloUI/selok.h"
 #include "DiabloUI/selstart.h"
 #include "appfat.h"
 #include "automap.h"
@@ -37,6 +43,7 @@
 #include "DiabloUI/diabloui.h"
 #include "controls/control_mode.hpp"
 #include "controls/keymapper.hpp"
+#include "controls/padmapper.hpp"
 #include "controls/plrctrls.h"
 #include "controls/remap_keyboard.h"
 #include "diablo.h"
@@ -99,6 +106,7 @@
 #include "qol/itemlabels.h"
 #include "qol/monhealthbar.h"
 #include "qol/stash.h"
+#include "qol/visual_store.h"
 #include "qol/xpbar.h"
 #include "quick_messages.hpp"
 #include "restrict.h"
@@ -170,7 +178,11 @@ namespace {
 
 char gszVersionNumber[64] = "internal version unknown";
 
+constexpr int GameSpeedStep = 5;
+std::optional<decltype(SDL_GetTicks())> GameSpeedChangedAt;
+
 bool gbGameLoopStartup;
+bool completedGameLoadRejected;
 bool forceSpawn;
 bool forceDiablo;
 int sgnTimeoutCurs;
@@ -183,6 +195,7 @@ bool was_ui_init = false;
 
 void StartGame(interface_mode uMsg)
 {
+	GameSpeedChangedAt.reset();
 	CalcViewportGeometry();
 	cineflag = false;
 	InitCursor();
@@ -226,7 +239,7 @@ void FreeGame()
 
 bool ProcessInput()
 {
-	if (PauseMode == 2) {
+	if (PauseMode == 2 || IsDiabloVictorySequenceActive()) {
 		return false;
 	}
 
@@ -258,6 +271,7 @@ void LeftMouseCmd(bool bShift)
 	if (leveltype == DTYPE_TOWN && !nightmare::invasion::InvasionManager::Get().IsCombatActive()) {
 		CloseGoldWithdraw();
 		CloseStash();
+		CloseVisualStore();
 		if (pcursitem != -1 && pcurs == CURSOR_HAND)
 			NetSendCmdLocParam1(true, invflag ? CMD_GOTOGETITEM : CMD_GOTOAGETITEM, cursPosition, pcursitem);
 		if (pcursmonst != -1)
@@ -395,6 +409,13 @@ void LeftMouseDown(uint16_t modState)
 				if (!IsWithdrawGoldOpen)
 					CheckStashItem(MousePosition, isShiftHeld, isCtrlHeld);
 				CheckStashButtonPress(MousePosition);
+			} else if (IsVisualStoreOpen && GetLeftPanel().contains(MousePosition)) {
+				if (!MyPlayer->HoldItem.isEmpty()) {
+					CheckVisualStorePaste(MousePosition);
+				} else {
+					CheckVisualStoreItem(MousePosition, isCtrlHeld, isShiftHeld);
+				}
+				CheckVisualStoreButtonPress(MousePosition);
 			} else if (SpellbookFlag && GetRightPanel().contains(MousePosition)) {
 				CheckSBook();
 			} else if (!MyPlayer->HoldItem.isEmpty()) {
@@ -429,6 +450,7 @@ void LeftMouseUp(uint16_t modState)
 	if (MainPanelButtonDown)
 		CheckMainPanelButtonUp();
 	CheckStashButtonRelease(MousePosition);
+	CheckVisualStoreButtonRelease(MousePosition);
 	if (CharPanelButtonActive) {
 		const bool isShiftHeld = (modState & SDL_KMOD_SHIFT) != 0;
 		ReleaseChrBtns(isShiftHeld);
@@ -738,6 +760,10 @@ void PrepareForFadeIn()
 
 void GameEventHandler(const SDL_Event &event, uint16_t modState)
 {
+	if (IsDiabloVictorySequenceActive()) {
+		DisableInputEventHandler(event, modState);
+		return;
+	}
 	[[maybe_unused]] const Options &options = GetOptions();
 	StaticVector<ControllerButtonEvent, 4> ctrlEvents = ToControllerButtonEvents(event);
 	for (const ControllerButtonEvent ctrlEvent : ctrlEvents) {
@@ -871,11 +897,19 @@ void RunGameLoop(interface_mode uMsg)
 
 	nthread_ignore_mutex(true);
 	StartGame(uMsg);
+	if (uMsg == WM_DIABLOADGAME && RejectCompletedGameLoad()) {
+		// The save is intact, but entering the game would leave the player frozen.
+		// Tear down the loaded game before displaying the notice in the menu.
+		nthread_ignore_mutex(false);
+		demo::NotifyGameLoopEnd();
+		FreeGame();
+		return;
+	}
 	assert(HeadlessMode || ghMainWnd);
 	EventHandler previousHandler = SetEventHandler(GameEventHandler);
 	run_delta_info();
 	gbRunGame = true;
-	gbProcessPlayers = IsDiabloAlive(true);
+	gbProcessPlayers = ShouldProcessPlayers(true);
 	gbRunGameResult = true;
 
 	PrepareForFadeIn();
@@ -906,7 +940,7 @@ void RunGameLoop(interface_mode uMsg)
 
 		SDL_Event event;
 		uint16_t modState;
-		while (FetchMessage(&event, &modState)) {
+		while (!completedGameLoadRejected && FetchMessage(&event, &modState)) {
 			if (event.type == SDL_EVENT_QUIT) {
 				gbRunGameResult = false;
 				gbRunGame = false;
@@ -1523,14 +1557,30 @@ void UpdateMonsterLights()
 	}
 }
 
+bool ProcessInGameDiabloVictory()
+{
+	if (!IsDiabloVictorySequenceActive())
+		return false;
+
+	PadmapperReleaseAllActiveButtons();
+	ControllerActionHeld = GameActionType_NONE;
+	sgbMouseDown = CLICK_NONE;
+	LastPlayerAction = PlayerActionType::None;
+	return ProcessDiabloVictorySequence();
+}
+
 void GameLogic()
 {
+	if (ProcessInGameDiabloVictory())
+		return;
 	if (!ProcessInput()) {
 		return;
 	}
 	if (gbProcessPlayers) {
 		gGameLogicStep = GameLogicStep::ProcessPlayers;
 		ProcessPlayers();
+		if (ProcessInGameDiabloVictory())
+			return;
 	}
 	if (leveltype != DTYPE_TOWN || nightmare::invasion::InvasionManager::Get().IsCombatActive()) {
 		gGameLogicStep = GameLogicStep::ProcessMonsters;
@@ -1538,10 +1588,16 @@ void GameLogic()
 		if (!DebugInvisible)
 #endif
 			ProcessMonsters();
+		if (ProcessInGameDiabloVictory())
+			return;
 		gGameLogicStep = GameLogicStep::ProcessObjects;
 		ProcessObjects();
+		if (ProcessInGameDiabloVictory())
+			return;
 		gGameLogicStep = GameLogicStep::ProcessMissiles;
 		ProcessMissiles();
+		if (ProcessInGameDiabloVictory())
+			return;
 		gGameLogicStep = GameLogicStep::ProcessItems;
 		ProcessItems();
 		if (leveltype != DTYPE_TOWN || nightmare::invasion::InvasionManager::Get().IsCombatActive()) {
@@ -1674,6 +1730,7 @@ void InventoryKeyPressed()
 	SpellbookFlag = false;
 	CloseGoldWithdraw();
 	CloseStash();
+	CloseVisualStore();
 }
 
 void CharacterSheetKeyPressed()
@@ -1722,6 +1779,7 @@ void QuestLogKeyPressed()
 	CloseCharPanel();
 	CloseGoldWithdraw();
 	CloseStash();
+	CloseVisualStore();
 }
 
 void DisplaySpellsKeyPressed()
@@ -1757,6 +1815,7 @@ void SpellBookKeyPressed()
 		}
 	}
 	CloseInventory();
+	CloseVisualStore();
 }
 
 void CycleSpellHotkeys(bool next)
@@ -1801,10 +1860,36 @@ bool CanPlayerTakeAction()
 	return !IsPlayerDead() && IsGameRunning();
 }
 
+bool CanAdjustGameSpeed()
+{
+	return !gbIsMultiplayer && !demo::IsRunning() && !demo::IsRecording()
+	    && !InGameMenu() && PauseMode == 0 && !DropGoldFlag && !IsWithdrawGoldOpen
+	    && !IsPlayerDead();
+}
+
+void SetGameSpeedWithIndicator(int speed)
+{
+	if (std::cmp_equal(speed, sgGameInitInfo.nTickRate))
+		return;
+
+	SetGameSpeed(speed);
+	GameSpeedChangedAt = SDL_GetTicks();
+}
+
+void AdjustGameSpeed(int delta)
+{
+	const int speed = sgGameInitInfo.nTickRate;
+	// A custom config can put the speed outside the slider range. Never step in the opposite direction.
+	if ((delta > 0 && speed >= MaxGameSpeed) || (delta < 0 && speed <= MinGameSpeed))
+		return;
+
+	SetGameSpeedWithIndicator(std::clamp(speed + delta, MinGameSpeed, MaxGameSpeed));
+}
+
 bool CanAutomapBeToggledOff()
 {
 	// check if every window is closed - if yes, automap can be toggled off
-	if (!QuestLogIsOpen && !IsWithdrawGoldOpen && !IsStashOpen && !CharFlag
+	if (!QuestLogIsOpen && !IsWithdrawGoldOpen && !IsStashOpen && !IsVisualStoreOpen && !CharFlag
 	    && !SpellbookFlag && !invflag && !isGameMenuOpen && !qtextflag && !SpellSelectFlag
 	    && !ChatLogFlag && !HelpFlag)
 		return true;
@@ -1827,6 +1912,43 @@ void OptionLanguageCodeChanged()
 const auto OptionChangeHandlerLanguage = (GetOptions().Language.code.SetValueChangedCallback(OptionLanguageCodeChanged), true);
 
 } // namespace
+
+/**
+ * @brief Holds the left mouse button down at the cursor position.
+ * @param modState Keyboard modifiers reported with the click, e.g. shift to stand ground.
+ * @note Used by the gamepad "left mouse click" action and by touch input.
+ */
+void SimulateLeftMouseDown(uint16_t modState)
+{
+	sgbMouseDown = CLICK_LEFT;
+	LeftMouseDown(modState);
+}
+
+/**
+ * @brief Releases the left mouse button held down by SimulateLeftMouseDown().
+ * @param modState Keyboard modifiers reported with the release.
+ */
+void SimulateLeftMouseUp(uint16_t modState)
+{
+	LastPlayerAction = PlayerActionType::None;
+	sgbMouseDown = CLICK_NONE;
+	LeftMouseUp(modState);
+}
+
+void SetGameSpeed(int speed)
+{
+	assert(speed >= MinGameSpeed && speed <= MaxGameSpeed);
+	sgGameInitInfo.nTickRate = static_cast<uint8_t>(speed);
+	GetOptions().Gameplay.tickRate.SetValue(speed);
+	gnTickDelay = 1000 / speed;
+}
+
+bool IsGameSpeedIndicatorVisible()
+{
+	if (GameSpeedChangedAt && SDL_GetTicks() - *GameSpeedChangedAt >= 1000)
+		GameSpeedChangedAt.reset();
+	return GameSpeedChangedAt.has_value();
+}
 
 void InitKeymapActions()
 {
@@ -2068,6 +2190,30 @@ void InitKeymapActions()
 	    N_("Pauses the game."),
 	    SDLK_PAUSE,
 	    diablo_pause_game);
+	options.Keymapper.AddAction(
+	    "IncreaseGameSpeed",
+	    N_("Increase game speed"),
+	    N_("Increases the game speed in single player."),
+	    SDLK_UNKNOWN,
+	    [] { AdjustGameSpeed(GameSpeedStep); },
+	    nullptr,
+	    CanAdjustGameSpeed);
+	options.Keymapper.AddAction(
+	    "DecreaseGameSpeed",
+	    N_("Decrease game speed"),
+	    N_("Decreases the game speed in single player."),
+	    SDLK_UNKNOWN,
+	    [] { AdjustGameSpeed(-GameSpeedStep); },
+	    nullptr,
+	    CanAdjustGameSpeed);
+	options.Keymapper.AddAction(
+	    "ResetGameSpeed",
+	    N_("Reset game speed"),
+	    N_("Resets the game speed to its minimum in single player."),
+	    SDLK_UNKNOWN,
+	    [] { SetGameSpeedWithIndicator(MinGameSpeed); },
+	    nullptr,
+	    CanAdjustGameSpeed);
 	options.Keymapper.AddAction(
 	    "DecreaseBrightness",
 	    N_("Decrease Brightness"),
@@ -2419,15 +2565,12 @@ void InitPadmapActions()
 	auto leftMouseDown = [] {
 		const ControllerButtonCombo standGroundCombo = GetOptions().Padmapper.ButtonComboForAction("StandGround");
 		const bool standGround = StandToggle || IsControllerButtonComboPressed(standGroundCombo);
-		sgbMouseDown = CLICK_LEFT;
-		LeftMouseDown(standGround ? SDL_KMOD_SHIFT : SDL_KMOD_NONE);
+		SimulateLeftMouseDown(standGround ? SDL_KMOD_SHIFT : SDL_KMOD_NONE);
 	};
 	auto leftMouseUp = [] {
 		const ControllerButtonCombo standGroundCombo = GetOptions().Padmapper.ButtonComboForAction("StandGround");
 		const bool standGround = StandToggle || IsControllerButtonComboPressed(standGroundCombo);
-		LastPlayerAction = PlayerActionType::None;
-		sgbMouseDown = CLICK_NONE;
-		LeftMouseUp(standGround ? SDL_KMOD_SHIFT : SDL_KMOD_NONE);
+		SimulateLeftMouseUp(standGround ? SDL_KMOD_SHIFT : SDL_KMOD_NONE);
 	};
 	options.Padmapper.AddAction(
 	    "LeftMouseClick1",
@@ -2667,6 +2810,7 @@ void FreeGameMem()
 	FreeObjectGFX();
 	FreeTownerGFX();
 	FreeStashGFX();
+	FreeVisualStoreGFX();
 #ifndef USE_SDL1
 	DeactivateVirtualGamepad();
 	FreeVirtualGamepadGFX();
@@ -2677,6 +2821,7 @@ bool StartGame(bool bNewGame, bool bSinglePlayer)
 {
 	gbSelectProvider = true;
 	ReturnToMainMenu = false;
+	completedGameLoadRejected = false;
 
 	do {
 		gbLoadGame = false;
@@ -2712,6 +2857,14 @@ bool StartGame(bool bNewGame, bool bSinglePlayer)
 		// initialize main menu resources.
 		if (gbRunGameResult)
 			UiInitialize();
+		if (completedGameLoadRejected) {
+			completedGameLoadRejected = false;
+			if (!HeadlessMode) {
+				UiSelOkDialog(_("Diablo defeated").data(), _("This game is complete. Enable Continue After Diablo in Settings > Gameplay to continue, or start a new game with your character.").data(), false);
+				UiInitList_clear();
+			}
+			break;
+		}
 		if (ReturnToMainMenu)
 			return true;
 	} while (gbRunGameResult);
@@ -2831,17 +2984,22 @@ bool TryIconCurs()
 		else if (pcursstashitem != StashStruct::EmptyCell) {
 			Item &item = Stash.stashList[pcursstashitem];
 			item._iIdentified = true;
+			Stash.dirty = true;
 		}
 		NewCursor(CURSOR_HAND);
 		return true;
 	}
 
 	if (pcurs == CURSOR_REPAIR) {
-		if (pcursinvitem != -1 && !IsInspectingPlayer())
-			DoRepair(myPlayer, pcursinvitem);
-		else if (pcursstashitem != StashStruct::EmptyCell) {
+		if (pcursinvitem != -1 && !IsInspectingPlayer()) {
+			if (IsVisualStoreOpen)
+				VisualStoreRepairItem(pcursinvitem);
+			else
+				DoRepair(myPlayer, pcursinvitem);
+		} else if (pcursstashitem != StashStruct::EmptyCell) {
 			Item &item = Stash.stashList[pcursstashitem];
 			RepairItem(item, myPlayer.getCharacterLevel());
+			Stash.dirty = true;
 		}
 		NewCursor(CURSOR_HAND);
 		return true;
@@ -2853,6 +3011,7 @@ bool TryIconCurs()
 		else if (pcursstashitem != StashStruct::EmptyCell) {
 			Item &item = Stash.stashList[pcursstashitem];
 			RechargeItem(item, myPlayer);
+			Stash.dirty = true;
 		}
 		NewCursor(CURSOR_HAND);
 		return true;
@@ -2865,6 +3024,7 @@ bool TryIconCurs()
 		else if (pcursstashitem != StashStruct::EmptyCell) {
 			Item &item = Stash.stashList[pcursstashitem];
 			changeCursor = ApplyOilToItem(item, myPlayer);
+			Stash.dirty = true;
 		}
 		if (changeCursor)
 			NewCursor(CURSOR_HAND);
@@ -3244,6 +3404,7 @@ tl::expected<void, std::string> LoadGameLevelTown(bool firstflag, lvl_entry lvld
 		Towners.clear();
 	}
 	InitStash();
+	InitVisualStore();
 	InitItems();
 	InitMissiles();
 
@@ -3578,9 +3739,32 @@ void diablo_color_cyc_logic()
 	}
 }
 
-bool IsDiabloAlive(bool playSFX)
+bool ShouldEndGameOnDiabloDeath()
 {
-	if (Quests[Q_DIABLO]._qactive == QUEST_DONE && !gbIsMultiplayer) {
+	// Keep multiplayer and demo playback/recording compatible with the original ending.
+	return gbIsMultiplayer || demo::IsRunning() || demo::IsRecording() || !*GetOptions().Gameplay.continueAfterDiablo;
+}
+
+bool CompletedSaveRequiresContinuation()
+{
+	return !gbIsMultiplayer && !demo::IsRunning() && !demo::IsRecording()
+	    && !*GetOptions().Gameplay.continueAfterDiablo && Quests[Q_DIABLO]._qactive == QUEST_DONE;
+}
+
+bool RejectCompletedGameLoad()
+{
+	if (!CompletedSaveRequiresContinuation())
+		return false;
+
+	completedGameLoadRejected = true;
+	gbRunGame = false;
+	gbRunGameResult = true;
+	return true;
+}
+
+bool ShouldProcessPlayers(bool playSFX)
+{
+	if (!gbIsMultiplayer && ShouldEndGameOnDiabloDeath() && Quests[Q_DIABLO]._qactive == QUEST_DONE) {
 		if (playSFX)
 			PlaySFX(SfxID::DiabloDeath);
 		return true;

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### 🎮 RetroHub 16/8-Bit Native APK — Fix Crítico de Genesis + Selector y Núcleo Nativo Nintendo NES (`FCEUmm`) (2026-12-26)
+
+#### Corrección Crítica de Arranque/Audio en Sega Genesis (`android-gens/app/src/main/cpp/gens_jni.cpp`, `RomManager.java`)
+- **Reset de `var->value = nullptr` en `RETRO_ENVIRONMENT_GET_VARIABLE`**: Corregido el bug por el cual Genesis Plus GX reutilizaba la misma estructura `retro_variable` entre ~50 consultas consecutivas y recibía valores residuales en variables no sobrescritas (lo que desactivaba `force_dtack`, colgaba el CPU 68000 en el arranque, activaba modo entrelazado `config.render=1` y silenciaba `fm_preamp`/`psg_preamp`).
+- **Carga directa de ROMs sin alterar bytes SMD**: Delegada la detección/desentrelazado `.smd` y byte-swap al cargador oficial `core/loadrom.c` de Genesis Plus GX (manteniendo extracción automática de `.zip`).
+
+#### Doble Núcleo Nativo (`Genesis Plus GX` + `FCEUmm` NES) en una Sola APK (`android-gens/`)
+- **Arquitectura Modular `dlopen` (`CMakeLists.txt`, `gens_jni.cpp`)**: Compila `libcore_genesis.so` (Genesis Plus GX) y `libcore_nes.so` (FCEUmm) como librerías nativas separadas `-O3` (`arm64-v8a` + `armeabi-v7a`) cargadas dinámicamente por el host unificado `libgens_native.so` con soporte RGB565/XRGB8888/0RGB1555, CRT Scanlines por GPU y `AudioTrack LOW_LATENCY` con respaldo de reloj en nanosegundos.
+- **Selector de Consola y Mando Adaptativo (`GensLauncherActivity.java`, `GamepadOverlayView.java`, `RomManager.java`, `GensGameActivity.java`)**:
+  - Pestañas **`🎮 GENESIS`** y **`🔴 NES`** con bibliotecas, saves `.srm` y 3 slots de Save State separados (migración automática de ROMs previas).
+  - Enrutamiento automático al importar lotes mixtos (`.smd/.bin/.gen/.md/.sms/.gg` → Genesis; `.nes/.fds/.unf` → NES; también dentro de `.zip`).
+  - Mando táctil adaptativo por consola: **6/3 botones + MODE/START** en Genesis y **B/A + Turbo TB/TA + SELECT/START** en NES, más mandos físicos Bluetooth/USB.
+- **Workflow CI/Release (`.github/workflows/build-gens-apk.yml`)**: Publica `RetroHub-Genesis-NES-Native-Android.apk` (y alias compatible `Gens-Native-16Bit-Android-arm64-armv7.apk`) en el Release `gens-android-latest`.
+
+---
+
 ### 🎮 APK 100% Nativa de Sega Genesis / Mega Drive (`Gens 16-Bit` ARM64 + ARMv7) (2026-12-26)
 
 #### Motor Nativo C/C++ + OpenGL ES 2.0 + Audio de Baja Latencia (`android-gens/`)

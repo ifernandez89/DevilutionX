@@ -30,17 +30,27 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Sega Genesis / Mega Drive ROM Library & Multi-File Importer Launcher.
+ * Dual-console ROM Library & Multi-File Importer Launcher for Sega Genesis (16-Bit)
+ * and Nintendo NES (8-Bit).
  */
 public class GensLauncherActivity extends Activity {
 	private static final int REQUEST_IMPORT_ROMS = 0x5E6A16;
 
 	private RomManager romManager;
 	private SharedPreferences prefs;
-	private LinearLayout romListContainer;
-	private TextView txtLibraryHeader;
+
+	private int activeConsole = GensNative.CONSOLE_GENESIS;
+
+	private TextView txtHeaderTitle;
+	private TextView txtHeaderSubtitle;
+	private Button btnTabGenesis;
+	private Button btnTabNes;
+	private Button btnImportRoms;
 	private Button btnPadDefault;
+	private View spacePadToggle;
 	private Button btnCrtDefault;
+	private TextView txtLibraryHeader;
+	private LinearLayout romListContainer;
 
 	private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
 	private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -54,13 +64,22 @@ public class GensLauncherActivity extends Activity {
 
 		romManager = new RomManager(this);
 		prefs = getSharedPreferences(GensGameActivity.PREFS_NAME, MODE_PRIVATE);
+		activeConsole = prefs.getInt(GensGameActivity.KEY_LAST_CONSOLE, GensNative.CONSOLE_GENESIS);
 
-		romListContainer = findViewById(R.id.rom_list_container);
-		txtLibraryHeader = findViewById(R.id.txt_library_header);
+		txtHeaderTitle = findViewById(R.id.txt_header_title);
+		txtHeaderSubtitle = findViewById(R.id.txt_header_subtitle);
+		btnTabGenesis = findViewById(R.id.btn_tab_genesis);
+		btnTabNes = findViewById(R.id.btn_tab_nes);
+		btnImportRoms = findViewById(R.id.btn_import_roms);
 		btnPadDefault = findViewById(R.id.btn_toggle_pad_default);
+		spacePadToggle = findViewById(R.id.space_pad_toggle);
 		btnCrtDefault = findViewById(R.id.btn_toggle_crt_default);
+		txtLibraryHeader = findViewById(R.id.txt_library_header);
+		romListContainer = findViewById(R.id.rom_list_container);
 
-		findViewById(R.id.btn_import_roms).setOnClickListener(v -> openRomPicker());
+		btnTabGenesis.setOnClickListener(v -> selectConsole(GensNative.CONSOLE_GENESIS));
+		btnTabNes.setOnClickListener(v -> selectConsole(GensNative.CONSOLE_NES));
+		btnImportRoms.setOnClickListener(v -> openRomPicker());
 		findViewById(R.id.btn_delete_roms).setOnClickListener(v -> openDeleteDialog());
 
 		btnPadDefault.setOnClickListener(v -> {
@@ -75,15 +94,13 @@ public class GensLauncherActivity extends Activity {
 			updateToggleLabels();
 		});
 
-		updateToggleLabels();
-		refreshRomList();
+		refreshAllUI();
 	}
 
 	@Override
 	protected void onResume() {
 		super.onResume();
-		updateToggleLabels();
-		refreshRomList();
+		refreshAllUI();
 	}
 
 	@Override
@@ -91,6 +108,49 @@ public class GensLauncherActivity extends Activity {
 		dismissProgress();
 		ioExecutor.shutdownNow();
 		super.onDestroy();
+	}
+
+	private void selectConsole(int consoleType) {
+		activeConsole = consoleType;
+		prefs.edit().putInt(GensGameActivity.KEY_LAST_CONSOLE, activeConsole).apply();
+		refreshAllUI();
+	}
+
+	private void refreshAllUI() {
+		updateConsoleThemeUI();
+		updateToggleLabels();
+		refreshRomList();
+	}
+
+	private void updateConsoleThemeUI() {
+		int genCount = romManager.listRoms(GensNative.CONSOLE_GENESIS).size();
+		int nesCount = romManager.listRoms(GensNative.CONSOLE_NES).size();
+
+		btnTabGenesis.setText("🎮 GENESIS (" + genCount + ")");
+		btnTabNes.setText("🔴 NES (" + nesCount + ")");
+
+		boolean isNes = (activeConsole == GensNative.CONSOLE_NES);
+		if (isNes) {
+			txtHeaderTitle.setText("RETROHUB • NINTENDO NES");
+			txtHeaderTitle.setTextColor(Color.parseColor("#FFF87171"));
+			txtHeaderSubtitle.setText("Motor Nativo FCEUmm ARM64 • Audio APU 8-Bit • B / A + Turbo");
+			btnTabGenesis.setBackgroundColor(Color.parseColor("#FF1C213D"));
+			btnTabNes.setBackgroundColor(Color.parseColor("#FFB91C1C"));
+			btnImportRoms.setBackgroundColor(Color.parseColor("#FFDC2626"));
+			txtLibraryHeader.setTextColor(Color.parseColor("#FFF87171"));
+			btnPadDefault.setVisibility(View.GONE);
+			spacePadToggle.setVisibility(View.GONE);
+		} else {
+			txtHeaderTitle.setText("RETROHUB • SEGA GENESIS");
+			txtHeaderTitle.setTextColor(Color.parseColor("#FF22D3EE"));
+			txtHeaderSubtitle.setText("Motor Nativo Genesis Plus GX ARM64 • FM YM2612 • 6 Botones");
+			btnTabGenesis.setBackgroundColor(Color.parseColor("#FF4F46E5"));
+			btnTabNes.setBackgroundColor(Color.parseColor("#FF1C213D"));
+			btnImportRoms.setBackgroundColor(Color.parseColor("#FF3B82F6"));
+			txtLibraryHeader.setTextColor(Color.parseColor("#FF60A5FA"));
+			btnPadDefault.setVisibility(View.VISIBLE);
+			spacePadToggle.setVisibility(View.VISIBLE);
+		}
 	}
 
 	private void updateToggleLabels() {
@@ -108,31 +168,36 @@ public class GensLauncherActivity extends Activity {
 
 	private void refreshRomList() {
 		romListContainer.removeAllViews();
-		List<File> roms = romManager.listRoms();
-		txtLibraryHeader.setText("BIBLIOTECA DE CARTUCHOS (" + roms.size() + ")");
+		List<File> roms = romManager.listRoms(activeConsole);
+		boolean isNes = (activeConsole == GensNative.CONSOLE_NES);
+
+		txtLibraryHeader.setText((isNes ? "BIBLIOTECA NINTENDO NES (" : "BIBLIOTECA SEGA GENESIS (") + roms.size() + ")");
 
 		if (roms.isEmpty()) {
 			TextView empty = new TextView(this);
-			empty.setText(
-				"Todavía no cargaste ningún cartucho.\n\n"
+			empty.setText(isNes
+				? "Todavía no cargaste ningún juego de NES.\n\n"
 					+ "Tocá «📂 CARGAR ROMs» arriba para elegir uno o varios juegos "
-					+ "(.smd, .bin, .gen, .md, .zip, .sms, .gg) desde tu celular.\n\n"
-					+ "Los archivos .smd se desentrelazan solos y los .zip se descomprimen automáticamente."
-			);
+					+ "(.nes, .fds, .unf o .zip) desde tu celular.\n\n"
+					+ "Podés mezclar ROMs de Genesis y NES en la misma selección y la app los organiza solos."
+				: "Todavía no cargaste ningún cartucho de Sega Genesis.\n\n"
+					+ "Tocá «📂 CARGAR ROMs» arriba para elegir uno o varios juegos "
+					+ "(.smd, .bin, .gen, .md, .sms, .gg o .zip) desde tu celular.\n\n"
+					+ "Podés cambiar a 🔴 NES arriba en cualquier momento.");
 			empty.setTextColor(Color.parseColor("#FF94A3B8"));
 			empty.setTextSize(14f);
 			empty.setGravity(Gravity.CENTER);
-			empty.setPadding(dp(18), dp(42), dp(18), dp(24));
+			empty.setPadding(dp(18), dp(40), dp(18), dp(24));
 			romListContainer.addView(empty);
 			return;
 		}
 
 		for (File rom : roms) {
-			romListContainer.addView(buildRomCard(rom));
+			romListContainer.addView(buildRomCard(rom, isNes));
 		}
 	}
 
-	private View buildRomCard(File rom) {
+	private View buildRomCard(File rom, boolean isNes) {
 		LinearLayout card = new LinearLayout(this);
 		card.setOrientation(LinearLayout.HORIZONTAL);
 		card.setGravity(Gravity.CENTER_VERTICAL);
@@ -145,19 +210,17 @@ public class GensLauncherActivity extends Activity {
 		cardLp.bottomMargin = dp(8);
 		card.setLayoutParams(cardLp);
 
-		// Format Badge
 		TextView badge = new TextView(this);
 		badge.setText(RomManager.getExtensionUpper(rom.getName()));
-		badge.setTextColor(Color.parseColor("#FF22D3EE"));
-		badge.setBackgroundColor(Color.parseColor("#FF1E293B"));
+		badge.setTextColor(isNes ? Color.parseColor("#FFFCA5A5") : Color.parseColor("#FF22D3EE"));
+		badge.setBackgroundColor(isNes ? Color.parseColor("#FF3B151E") : Color.parseColor("#FF1E293B"));
 		badge.setTextSize(11f);
 		badge.setGravity(Gravity.CENTER);
 		badge.setPadding(dp(8), dp(6), dp(8), dp(6));
-		LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(50), LinearLayout.LayoutParams.WRAP_CONTENT);
+		LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(52), LinearLayout.LayoutParams.WRAP_CONTENT);
 		badgeLp.rightMargin = dp(12);
 		card.addView(badge, badgeLp);
 
-		// Title + Metadata
 		LinearLayout info = new LinearLayout(this);
 		info.setOrientation(LinearLayout.VERTICAL);
 		LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -168,7 +231,7 @@ public class GensLauncherActivity extends Activity {
 		title.setTextSize(15f);
 		info.addView(title);
 
-		boolean hasSave = romManager.hasAnySaveForRom(rom);
+		boolean hasSave = romManager.hasAnySaveForRom(activeConsole, rom);
 		TextView meta = new TextView(this);
 		meta.setText(RomManager.formatBytes(rom.length()) + (hasSave ? "  •  💾 Partida guardada" : ""));
 		meta.setTextColor(hasSave ? Color.parseColor("#FF86EFAC") : Color.parseColor("#FF94A3B8"));
@@ -176,21 +239,21 @@ public class GensLauncherActivity extends Activity {
 		info.addView(meta);
 		card.addView(info, infoLp);
 
-		// Play Chevron
 		TextView playTag = new TextView(this);
 		playTag.setText("▶ JUGAR");
-		playTag.setTextColor(Color.parseColor("#FF60A5FA"));
+		playTag.setTextColor(isNes ? Color.parseColor("#FFF87171") : Color.parseColor("#FF60A5FA"));
 		playTag.setTextSize(12f);
 		playTag.setPadding(dp(10), dp(6), dp(2), dp(6));
 		card.addView(playTag);
 
-		card.setOnClickListener(v -> launchRom(rom));
+		card.setOnClickListener(v -> launchRom(rom, activeConsole));
 		return card;
 	}
 
-	private void launchRom(File rom) {
+	private void launchRom(File rom, int consoleType) {
 		Intent intent = new Intent(this, GensGameActivity.class);
 		intent.putExtra(GensGameActivity.EXTRA_ROM_PATH, rom.getAbsolutePath());
+		intent.putExtra(GensGameActivity.EXTRA_CONSOLE_TYPE, consoleType);
 		startActivity(intent);
 	}
 
@@ -291,9 +354,12 @@ public class GensLauncherActivity extends Activity {
 
 	private void importUrisAsync(List<Uri> uris) {
 		showProgress("Procesando " + uris.size() + " archivo(s)...");
+		final int tabAtStart = activeConsole;
+
 		ioExecutor.execute(() -> {
 			List<String> installed = new ArrayList<>();
 			List<String> errors = new ArrayList<>();
+			int lastImportedConsole = tabAtStart;
 
 			for (int i = 0; i < uris.size(); i++) {
 				Uri uri = uris.get(i);
@@ -316,16 +382,22 @@ public class GensLauncherActivity extends Activity {
 						errors.add(rawName + " (no se pudo abrir)");
 						continue;
 					}
-					String summary = romManager.importStream(in, rawName);
-					installed.add(summary);
+					RomManager.ImportResult res = romManager.importStream(in, rawName, tabAtStart);
+					installed.add(res.summary);
+					if (res.consoleType == GensNative.CONSOLE_GENESIS || res.consoleType == GensNative.CONSOLE_NES) {
+						lastImportedConsole = res.consoleType;
+					}
 				} catch (Exception ex) {
 					errors.add(rawName + " (" + (ex.getMessage() != null ? ex.getMessage() : "error") + ")");
 				}
 			}
 
+			final int targetTab = lastImportedConsole;
 			mainHandler.post(() -> {
 				dismissProgress();
-				refreshRomList();
+				activeConsole = targetTab;
+				prefs.edit().putInt(GensGameActivity.KEY_LAST_CONSOLE, activeConsole).apply();
+				refreshAllUI();
 
 				StringBuilder sb = new StringBuilder();
 				if (!installed.isEmpty()) {
@@ -347,9 +419,9 @@ public class GensLauncherActivity extends Activity {
 	}
 
 	private void openDeleteDialog() {
-		List<File> roms = romManager.listRoms();
+		List<File> roms = romManager.listRoms(activeConsole);
 		if (roms.isEmpty()) {
-			Toast.makeText(this, "No hay ROMs para borrar", Toast.LENGTH_SHORT).show();
+			Toast.makeText(this, "No hay ROMs en esta consola para borrar", Toast.LENGTH_SHORT).show();
 			return;
 		}
 
@@ -372,7 +444,7 @@ public class GensLauncherActivity extends Activity {
 						if (roms.get(i).delete()) deleted++;
 					}
 				}
-				refreshRomList();
+				refreshAllUI();
 				if (deleted > 0) {
 					Toast.makeText(this, "Eliminadas " + deleted + " ROM(s)", Toast.LENGTH_SHORT).show();
 				}

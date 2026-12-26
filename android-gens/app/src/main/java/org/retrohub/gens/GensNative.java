@@ -1,31 +1,43 @@
 package org.retrohub.gens;
 
 /**
- * JNI bridge to native Genesis Plus GX libretro core and OpenGL ES 2.0 renderer.
+ * Unified JNI bridge to native libretro cores (Genesis Plus GX & FCEUmm NES)
+ * and OpenGL ES 2.0 renderer.
  */
 public final class GensNative {
 	static {
 		System.loadLibrary("gens_native");
 	}
 
-	// Exact libretro Genesis Plus GX 6-button joypad bitmask constants
-	// Matches libretro/libretro.c (RETRO_DEVICE_MDPAD_6B)
-	public static final int BTN_B     = 1 << 0;  // RETRO_DEVICE_ID_JOYPAD_B      -> Sega B
-	public static final int BTN_A     = 1 << 1;  // RETRO_DEVICE_ID_JOYPAD_Y      -> Sega A
-	public static final int BTN_MODE  = 1 << 2;  // RETRO_DEVICE_ID_JOYPAD_SELECT -> Sega MODE
-	public static final int BTN_START = 1 << 3;  // RETRO_DEVICE_ID_JOYPAD_START  -> Sega START
-	public static final int BTN_UP    = 1 << 4;  // RETRO_DEVICE_ID_JOYPAD_UP
-	public static final int BTN_DOWN  = 1 << 5;  // RETRO_DEVICE_ID_JOYPAD_DOWN
-	public static final int BTN_LEFT  = 1 << 6;  // RETRO_DEVICE_ID_JOYPAD_LEFT
-	public static final int BTN_RIGHT = 1 << 7;  // RETRO_DEVICE_ID_JOYPAD_RIGHT
-	public static final int BTN_C     = 1 << 8;  // RETRO_DEVICE_ID_JOYPAD_A      -> Sega C
-	public static final int BTN_Y     = 1 << 9;  // RETRO_DEVICE_ID_JOYPAD_X      -> Sega Y
-	public static final int BTN_X     = 1 << 10; // RETRO_DEVICE_ID_JOYPAD_L      -> Sega X
-	public static final int BTN_Z     = 1 << 11; // RETRO_DEVICE_ID_JOYPAD_R      -> Sega Z
+	public static final int CONSOLE_GENESIS = 0;
+	public static final int CONSOLE_NES     = 1;
+
+	// Standard libretro joypad bit positions shared across cores
+	// Sega Genesis (RETRO_DEVICE_MDPAD_6B):
+	public static final int BTN_B     = 1 << 0;  // RETRO_DEVICE_ID_JOYPAD_B      -> Genesis B / NES B
+	public static final int BTN_A     = 1 << 1;  // RETRO_DEVICE_ID_JOYPAD_Y      -> Genesis A / NES Turbo B
+	public static final int BTN_MODE  = 1 << 2;  // RETRO_DEVICE_ID_JOYPAD_SELECT -> Genesis MODE / NES SELECT
+	public static final int BTN_START = 1 << 3;  // RETRO_DEVICE_ID_JOYPAD_START  -> START
+	public static final int BTN_UP    = 1 << 4;  // UP
+	public static final int BTN_DOWN  = 1 << 5;  // DOWN
+	public static final int BTN_LEFT  = 1 << 6;  // LEFT
+	public static final int BTN_RIGHT = 1 << 7;  // RIGHT
+	public static final int BTN_C     = 1 << 8;  // RETRO_DEVICE_ID_JOYPAD_A      -> Genesis C / NES A
+	public static final int BTN_Y     = 1 << 9;  // RETRO_DEVICE_ID_JOYPAD_X      -> Genesis Y / NES Turbo A
+	public static final int BTN_X     = 1 << 10; // RETRO_DEVICE_ID_JOYPAD_L      -> Genesis X
+	public static final int BTN_Z     = 1 << 11; // RETRO_DEVICE_ID_JOYPAD_R      -> Genesis Z
+
+	// Explicit NES aliases for readability
+	public static final int NES_B      = BTN_B;
+	public static final int NES_A      = BTN_C;
+	public static final int NES_TB     = BTN_A;
+	public static final int NES_TA     = BTN_Y;
+	public static final int NES_SELECT = BTN_MODE;
+	public static final int NES_START  = BTN_START;
 
 	private GensNative() { }
 
-	public static native boolean nativeLoadRom(String romPath, String systemDir, String saveDir, boolean sixButton);
+	public static native boolean nativeLoadRom(int consoleType, String romPath, String systemDir, String saveDir, boolean sixButton);
 	public static native void nativeUnloadRom();
 	public static native int nativeStepFrame(short[] outAudio);
 	public static native void nativeSetInputMask(int port, int mask);

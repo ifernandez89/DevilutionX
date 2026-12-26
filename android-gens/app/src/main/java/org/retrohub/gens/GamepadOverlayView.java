@@ -11,9 +11,9 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * Custom multi-touch Sega Genesis 6-button / 3-button gamepad overlay.
- * Supports smooth 8-way D-Pad sliding, simultaneous multi-button chords (e.g. Run + Jump),
- * and subtle haptic feedback on button press.
+ * Dual-console multi-touch virtual gamepad overlay:
+ * - Sega Genesis: 8-way D-Pad + curved 6-button (A/B/C + X/Y/Z) or 3-button (A/B/C) + MODE / START.
+ * - Nintendo NES: 8-way D-Pad + large ergonomic crimson B & A + upper Turbo TB & TA + SELECT / START.
  */
 public class GamepadOverlayView extends View {
 	public interface InputListener {
@@ -21,9 +21,9 @@ public class GamepadOverlayView extends View {
 	}
 
 	private static final class CircleButton {
-		final int bit;
-		final String label;
-		final int accentColor;
+		int bit;
+		String label;
+		int accentColor;
 		float cx, cy, r;
 
 		CircleButton(int bit, String label, int accentColor) {
@@ -35,7 +35,7 @@ public class GamepadOverlayView extends View {
 
 	private static final class PillButton {
 		final int bit;
-		final String label;
+		String label;
 		final RectF rect = new RectF();
 
 		PillButton(int bit, String label) {
@@ -44,18 +44,27 @@ public class GamepadOverlayView extends View {
 		}
 	}
 
-	private final CircleButton btnA = new CircleButton(GensNative.BTN_A, "A", Color.parseColor("#FF38BDF8"));
-	private final CircleButton btnB = new CircleButton(GensNative.BTN_B, "B", Color.parseColor("#FF6366F1"));
-	private final CircleButton btnC = new CircleButton(GensNative.BTN_C, "C", Color.parseColor("#FFA855F7"));
-	private final CircleButton btnX = new CircleButton(GensNative.BTN_X, "X", Color.parseColor("#FF94A3B8"));
-	private final CircleButton btnY = new CircleButton(GensNative.BTN_Y, "Y", Color.parseColor("#FF94A3B8"));
-	private final CircleButton btnZ = new CircleButton(GensNative.BTN_Z, "Z", Color.parseColor("#FF94A3B8"));
+	// Sega Genesis face buttons
+	private final CircleButton genA = new CircleButton(GensNative.BTN_A, "A", Color.parseColor("#FF38BDF8"));
+	private final CircleButton genB = new CircleButton(GensNative.BTN_B, "B", Color.parseColor("#FF6366F1"));
+	private final CircleButton genC = new CircleButton(GensNative.BTN_C, "C", Color.parseColor("#FFA855F7"));
+	private final CircleButton genX = new CircleButton(GensNative.BTN_X, "X", Color.parseColor("#FF94A3B8"));
+	private final CircleButton genY = new CircleButton(GensNative.BTN_Y, "Y", Color.parseColor("#FF94A3B8"));
+	private final CircleButton genZ = new CircleButton(GensNative.BTN_Z, "Z", Color.parseColor("#FF94A3B8"));
+	private final CircleButton[] genesisButtons = new CircleButton[]{ genA, genB, genC, genX, genY, genZ };
 
-	private final CircleButton[] allFaceButtons = new CircleButton[]{ btnA, btnB, btnC, btnX, btnY, btnZ };
-	private final PillButton btnMode = new PillButton(GensNative.BTN_MODE, "MODE");
-	private final PillButton btnStart = new PillButton(GensNative.BTN_START, "START");
+	// Nintendo NES face buttons (B, A + optional Turbo TB, TA)
+	private final CircleButton nesB  = new CircleButton(GensNative.NES_B,  "B",  Color.parseColor("#FFEF4444"));
+	private final CircleButton nesA  = new CircleButton(GensNative.NES_A,  "A",  Color.parseColor("#FFDC2626"));
+	private final CircleButton nesTB = new CircleButton(GensNative.NES_TB, "TB", Color.parseColor("#FFF97316"));
+	private final CircleButton nesTA = new CircleButton(GensNative.NES_TA, "TA", Color.parseColor("#FFF97316"));
+	private final CircleButton[] nesButtons = new CircleButton[]{ nesB, nesA, nesTB, nesTA };
+
+	private final PillButton btnLeftPill  = new PillButton(GensNative.BTN_MODE, "MODE");
+	private final PillButton btnRightPill = new PillButton(GensNative.BTN_START, "START");
 
 	private float dpadCx, dpadCy, dpadR;
+	private int consoleType = GensNative.CONSOLE_GENESIS;
 	private boolean sixButtonMode = true;
 	private int currentMask = 0;
 	private InputListener listener;
@@ -87,74 +96,102 @@ public class GamepadOverlayView extends View {
 		this.listener = listener;
 	}
 
+	public void setConsoleType(int consoleType) {
+		this.consoleType = consoleType;
+		btnLeftPill.label = (consoleType == GensNative.CONSOLE_NES) ? "SELECT" : "MODE";
+		currentMask = 0;
+		if (listener != null) listener.onTouchMaskChanged(0);
+		layoutControls(getWidth(), getHeight());
+		invalidate();
+	}
+
 	public void setSixButtonMode(boolean sixButton) {
 		this.sixButtonMode = sixButton;
-		if (!sixButton) {
+		if (!sixButton && consoleType == GensNative.CONSOLE_GENESIS) {
 			currentMask &= ~(GensNative.BTN_X | GensNative.BTN_Y | GensNative.BTN_Z | GensNative.BTN_MODE);
 			if (listener != null) listener.onTouchMaskChanged(currentMask);
 		}
 		invalidate();
 	}
 
-	public boolean isSixButtonMode() {
-		return sixButtonMode;
-	}
-
 	@Override
 	protected void onSizeChanged(int w, int h, int oldw, int oldh) {
 		super.onSizeChanged(w, h, oldw, oldh);
+		layoutControls(w, h);
+	}
+
+	private void layoutControls(int w, int h) {
 		if (w <= 0 || h <= 0) return;
 
 		float unit = Math.min(h, w * 0.56f);
 		float edgeX = Math.max(w * 0.032f, 24f);
 		float bottomMargin = Math.max(h * 0.08f, 26f);
 
-		// Left 8-way D-Pad
+		// Left 8-way D-Pad (shared by both consoles)
 		dpadR = unit * 0.195f;
 		dpadCx = edgeX + dpadR * 1.15f;
 		dpadCy = h - bottomMargin - dpadR * 1.12f;
 
-		// Right curved Sega Genesis 6-button cluster
+		// Top corner pills (MODE/SELECT left, START right)
+		float pillW = unit * 0.19f;
+		float pillH = unit * 0.072f;
+		float pillTop = Math.max(h * 0.055f, 18f);
+		btnLeftPill.rect.set(edgeX, pillTop, edgeX + pillW, pillTop + pillH);
+		btnRightPill.rect.set(w - edgeX - pillW, pillTop, w - edgeX, pillTop + pillH);
+
+		// Genesis curved 6-button layout
 		float bigR = unit * 0.082f;
 		float smallR = unit * 0.066f;
 		float spacingX = bigR * 2.18f;
 		float rightAnchor = w - edgeX - bigR * 1.15f;
 		float baseBottomY = h - bottomMargin - bigR * 1.15f;
 
-		// Authentic upward diagonal curve: A (lower-left), B (mid), C (higher-right)
-		btnC.cx = rightAnchor;
-		btnC.cy = baseBottomY - bigR * 0.85f;
-		btnC.r = bigR;
+		genC.cx = rightAnchor;
+		genC.cy = baseBottomY - bigR * 0.85f;
+		genC.r = bigR;
 
-		btnB.cx = rightAnchor - spacingX;
-		btnB.cy = baseBottomY - bigR * 0.35f;
-		btnB.r = bigR;
+		genB.cx = rightAnchor - spacingX;
+		genB.cy = baseBottomY - bigR * 0.35f;
+		genB.r = bigR;
 
-		btnA.cx = rightAnchor - spacingX * 2.0f;
-		btnA.cy = baseBottomY + bigR * 0.15f;
-		btnA.r = bigR;
+		genA.cx = rightAnchor - spacingX * 2.0f;
+		genA.cy = baseBottomY + bigR * 0.15f;
+		genA.r = bigR;
 
-		// Upper row X, Y, Z slightly above A, B, C
 		float rowLift = bigR * 2.15f;
-		btnZ.cx = btnC.cx - bigR * 0.12f;
-		btnZ.cy = btnC.cy - rowLift;
-		btnZ.r = smallR;
+		genZ.cx = genC.cx - bigR * 0.12f;
+		genZ.cy = genC.cy - rowLift;
+		genZ.r = smallR;
 
-		btnY.cx = btnB.cx - bigR * 0.12f;
-		btnY.cy = btnB.cy - rowLift;
-		btnY.r = smallR;
+		genY.cx = genB.cx - bigR * 0.12f;
+		genY.cy = genB.cy - rowLift;
+		genY.r = smallR;
 
-		btnX.cx = btnA.cx - bigR * 0.12f;
-		btnX.cy = btnA.cy - rowLift;
-		btnX.r = smallR;
+		genX.cx = genA.cx - bigR * 0.12f;
+		genX.cy = genA.cy - rowLift;
+		genX.r = smallR;
 
-		// Top-left & top-right pills (MODE left, START right) safely out of gameplay center
-		float pillW = unit * 0.18f;
-		float pillH = unit * 0.072f;
-		float pillTop = Math.max(h * 0.055f, 18f);
+		// NES classic ergonomic layout: large B (left-low), large A (right-high), smaller Turbo TB/TA above
+		float nesBigR = unit * 0.105f;
+		float nesSmallR = unit * 0.068f;
+		float nesRight = w - edgeX - nesBigR * 1.18f;
+		float nesBaseY = h - bottomMargin - nesBigR * 1.15f;
 
-		btnMode.rect.set(edgeX, pillTop, edgeX + pillW, pillTop + pillH);
-		btnStart.rect.set(w - edgeX - pillW, pillTop, w - edgeX, pillTop + pillH);
+		nesA.cx = nesRight;
+		nesA.cy = nesBaseY - nesBigR * 0.45f;
+		nesA.r = nesBigR;
+
+		nesB.cx = nesRight - nesBigR * 2.35f;
+		nesB.cy = nesBaseY + nesBigR * 0.15f;
+		nesB.r = nesBigR;
+
+		nesTA.cx = nesA.cx - nesBigR * 0.10f;
+		nesTA.cy = nesA.cy - nesBigR * 2.15f;
+		nesTA.r = nesSmallR;
+
+		nesTB.cx = nesB.cx - nesBigR * 0.10f;
+		nesTB.cy = nesB.cy - nesBigR * 2.15f;
+		nesTB.r = nesSmallR;
 	}
 
 	@Override
@@ -169,9 +206,7 @@ public class GamepadOverlayView extends View {
 			int count = event.getPointerCount();
 			for (int i = 0; i < count; i++) {
 				if (i == liftedIdx) continue;
-				float x = event.getX(i);
-				float y = event.getY(i);
-				newMask |= hitTestPoint(x, y);
+				newMask |= hitTestPoint(event.getX(i), event.getY(i));
 			}
 		}
 
@@ -193,7 +228,7 @@ public class GamepadOverlayView extends View {
 	private int hitTestPoint(float x, float y) {
 		int mask = 0;
 
-		// 1. D-Pad (generous outer radius so fast thumb slides never drop out)
+		// 1. D-Pad
 		float dx = x - dpadCx;
 		float dy = y - dpadCy;
 		float dist = (float) Math.hypot(dx, dy);
@@ -201,7 +236,6 @@ public class GamepadOverlayView extends View {
 			if (dist >= dpadR * 0.18f) {
 				double deg = Math.toDegrees(Math.atan2(dy, dx));
 				if (deg < 0) deg += 360.0;
-				// 8-way sectors (45 deg each, +/-22.5 deg cardinal + 45 deg diagonals)
 				if (deg >= 337.5 || deg < 22.5) {
 					mask |= GensNative.BTN_RIGHT;
 				} else if (deg < 67.5) {
@@ -223,9 +257,11 @@ public class GamepadOverlayView extends View {
 			return mask;
 		}
 
-		// 2. Face buttons (supports pressing 2 adjacent buttons at once with thumb)
-		for (CircleButton b : allFaceButtons) {
-			if (!sixButtonMode && (b == btnX || b == btnY || b == btnZ)) {
+		// 2. Console-specific face buttons
+		CircleButton[] activeButtons = (consoleType == GensNative.CONSOLE_NES) ? nesButtons : genesisButtons;
+		for (CircleButton b : activeButtons) {
+			if (consoleType == GensNative.CONSOLE_GENESIS && !sixButtonMode
+				&& (b == genX || b == genY || b == genZ)) {
 				continue;
 			}
 			float bdx = x - b.cx;
@@ -236,16 +272,17 @@ public class GamepadOverlayView extends View {
 			}
 		}
 
-		// 3. START & MODE pills
+		// 3. START & SELECT/MODE pills
 		float pad = 12f;
-		if (x >= btnStart.rect.left - pad && x <= btnStart.rect.right + pad
-			&& y >= btnStart.rect.top - pad && y <= btnStart.rect.bottom + pad) {
-			mask |= btnStart.bit;
+		if (x >= btnRightPill.rect.left - pad && x <= btnRightPill.rect.right + pad
+			&& y >= btnRightPill.rect.top - pad && y <= btnRightPill.rect.bottom + pad) {
+			mask |= btnRightPill.bit;
 		}
-		if (sixButtonMode
-			&& x >= btnMode.rect.left - pad && x <= btnMode.rect.right + pad
-			&& y >= btnMode.rect.top - pad && y <= btnMode.rect.bottom + pad) {
-			mask |= btnMode.bit;
+		boolean showLeftPill = (consoleType == GensNative.CONSOLE_NES) || sixButtonMode;
+		if (showLeftPill
+			&& x >= btnLeftPill.rect.left - pad && x <= btnLeftPill.rect.right + pad
+			&& y >= btnLeftPill.rect.top - pad && y <= btnLeftPill.rect.bottom + pad) {
+			mask |= btnLeftPill.bit;
 		}
 
 		return mask;
@@ -258,21 +295,22 @@ public class GamepadOverlayView extends View {
 
 		drawDpad(canvas);
 
-		for (CircleButton b : allFaceButtons) {
-			if (!sixButtonMode && (b == btnX || b == btnY || b == btnZ)) {
+		CircleButton[] activeButtons = (consoleType == GensNative.CONSOLE_NES) ? nesButtons : genesisButtons;
+		for (CircleButton b : activeButtons) {
+			if (consoleType == GensNative.CONSOLE_GENESIS && !sixButtonMode
+				&& (b == genX || b == genY || b == genZ)) {
 				continue;
 			}
 			drawCircleButton(canvas, b, (currentMask & b.bit) != 0);
 		}
 
-		drawPillButton(canvas, btnStart, (currentMask & btnStart.bit) != 0);
-		if (sixButtonMode) {
-			drawPillButton(canvas, btnMode, (currentMask & btnMode.bit) != 0);
+		drawPillButton(canvas, btnRightPill, (currentMask & btnRightPill.bit) != 0);
+		if (consoleType == GensNative.CONSOLE_NES || sixButtonMode) {
+			drawPillButton(canvas, btnLeftPill, (currentMask & btnLeftPill.bit) != 0);
 		}
 	}
 
 	private void drawDpad(Canvas canvas) {
-		// Outer translucent ring
 		fillPaint.setColor(Color.argb(82, 12, 16, 32));
 		canvas.drawCircle(dpadCx, dpadCy, dpadR, fillPaint);
 
@@ -280,20 +318,19 @@ public class GamepadOverlayView extends View {
 		strokePaint.setColor(Color.argb(120, 148, 163, 184));
 		canvas.drawCircle(dpadCx, dpadCy, dpadR, strokePaint);
 
-		// Cross arms with per-direction active highlight
 		float armW = dpadR * 0.56f;
 		float armL = dpadR * 0.86f;
 		float r = armW * 0.22f;
 
-		// Base cross
 		fillPaint.setColor(Color.argb(115, 30, 41, 59));
 		tempRect.set(dpadCx - armW * 0.5f, dpadCy - armL, dpadCx + armW * 0.5f, dpadCy + armL);
 		canvas.drawRoundRect(tempRect, r, r, fillPaint);
 		tempRect.set(dpadCx - armL, dpadCy - armW * 0.5f, dpadCx + armL, dpadCy + armW * 0.5f);
 		canvas.drawRoundRect(tempRect, r, r, fillPaint);
 
-		// Active cardinal glows
-		fillPaint.setColor(Color.argb(185, 59, 130, 246));
+		fillPaint.setColor(consoleType == GensNative.CONSOLE_NES
+			? Color.argb(190, 239, 68, 68)
+			: Color.argb(185, 59, 130, 246));
 		if ((currentMask & GensNative.BTN_UP) != 0) {
 			tempRect.set(dpadCx - armW * 0.48f, dpadCy - armL, dpadCx + armW * 0.48f, dpadCy - armW * 0.25f);
 			canvas.drawRoundRect(tempRect, r, r, fillPaint);
@@ -311,7 +348,6 @@ public class GamepadOverlayView extends View {
 			canvas.drawRoundRect(tempRect, r, r, fillPaint);
 		}
 
-		// Center pivot dimple
 		fillPaint.setColor(Color.argb(130, 15, 23, 42));
 		canvas.drawCircle(dpadCx, dpadCy, armW * 0.28f, fillPaint);
 	}
@@ -322,17 +358,17 @@ public class GamepadOverlayView extends View {
 		int bCol = Color.blue(b.accentColor);
 
 		fillPaint.setColor(pressed
-			? Color.argb(200, rCol, gCol, bCol)
+			? Color.argb(205, rCol, gCol, bCol)
 			: Color.argb(95, 15, 20, 40));
 		canvas.drawCircle(b.cx, b.cy, b.r, fillPaint);
 
 		strokePaint.setStrokeWidth(Math.max(2.5f, b.r * 0.08f));
 		strokePaint.setColor(pressed
 			? Color.argb(240, 255, 255, 255)
-			: Color.argb(175, rCol, gCol, bCol));
+			: Color.argb(180, rCol, gCol, bCol));
 		canvas.drawCircle(b.cx, b.cy, b.r, strokePaint);
 
-		textPaint.setTextSize(b.r * 0.85f);
+		textPaint.setTextSize(b.label.length() > 1 ? b.r * 0.68f : b.r * 0.85f);
 		textPaint.setColor(pressed ? Color.WHITE : Color.argb(225, 241, 245, 249));
 		float baseline = b.cy - (textPaint.descent() + textPaint.ascent()) * 0.5f;
 		canvas.drawText(b.label, b.cx, baseline, textPaint);
@@ -341,7 +377,7 @@ public class GamepadOverlayView extends View {
 	private void drawPillButton(Canvas canvas, PillButton p, boolean pressed) {
 		float radius = p.rect.height() * 0.5f;
 		fillPaint.setColor(pressed
-			? Color.argb(205, 79, 70, 229)
+			? (consoleType == GensNative.CONSOLE_NES ? Color.argb(205, 220, 38, 38) : Color.argb(205, 79, 70, 229))
 			: Color.argb(96, 15, 20, 40));
 		canvas.drawRoundRect(p.rect, radius, radius, fillPaint);
 
@@ -351,7 +387,7 @@ public class GamepadOverlayView extends View {
 			: Color.argb(145, 148, 163, 184));
 		canvas.drawRoundRect(p.rect, radius, radius, strokePaint);
 
-		textPaint.setTextSize(p.rect.height() * 0.44f);
+		textPaint.setTextSize(p.rect.height() * 0.42f);
 		textPaint.setColor(Color.argb(225, 248, 250, 252));
 		float baseline = p.rect.centerY() - (textPaint.descent() + textPaint.ascent()) * 0.5f;
 		canvas.drawText(p.label, p.rect.centerX(), baseline, textPaint);

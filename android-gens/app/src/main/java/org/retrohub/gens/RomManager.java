@@ -16,24 +16,37 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Manages Sega Genesis / Mega Drive ROM library, ZIP extraction, SMD deinterleaving,
- * battery SRAM (.srm), and Save States (.state).
+ * Dual-console ROM & Save Manager for Sega Genesis (16-Bit) and Nintendo NES (8-Bit).
+ * Automatically routes imported ROMs (including .zip archives) to the proper console library
+ * and keeps battery SRAM (.srm) and Save States (.state) cleanly separated per console.
  */
 public final class RomManager {
+	public static final class ImportResult {
+		public final int consoleType; // CONSOLE_GENESIS, CONSOLE_NES, or -1 for generic save
+		public final String summary;
+
+		public ImportResult(int consoleType, String summary) {
+			this.consoleType = consoleType;
+			this.summary = summary;
+		}
+	}
+
 	private static final Pattern TRAILING_COPY_NUM = Pattern.compile("\\s*\\(\\d+\\)\\s*$");
 	private static final Pattern MANGLED_EXT = Pattern.compile(
-		"\\.(smd|bin|gen|md|68k|sgd|sms|gg|sg|zip|srm|state)\\.(bin|txt|dat|octet-stream|download)$",
+		"\\.(smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|zip|srm|state)\\.(bin|txt|dat|octet-stream|download)$",
 		Pattern.CASE_INSENSITIVE
 	);
 	private static final Pattern COPY_BEFORE_EXT = Pattern.compile(
-		"\\s*\\(\\d+\\)(\\.(?:smd|bin|gen|md|68k|sgd|sms|gg|sg|zip|srm|state))$",
+		"\\s*\\(\\d+\\)(\\.(?:smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|zip|srm|state))$",
 		Pattern.CASE_INSENSITIVE
 	);
 
-	private final File baseDir;
-	private final File romsDir;
-	private final File savesDir;
-	private final File statesDir;
+	private final File romsGenesisDir;
+	private final File romsNesDir;
+	private final File savesGenesisDir;
+	private final File savesNesDir;
+	private final File statesGenesisDir;
+	private final File statesNesDir;
 	private final File systemDir;
 
 	public RomManager(Context context) {
@@ -41,25 +54,69 @@ public final class RomManager {
 		if (root == null) {
 			root = context.getFilesDir();
 		}
-		this.baseDir = root;
-		this.romsDir = new File(baseDir, "roms");
-		this.savesDir = new File(baseDir, "saves");
-		this.statesDir = new File(baseDir, "states");
-		this.systemDir = new File(baseDir, "system");
+		File legacyRomsDir = new File(root, "roms");
+		this.romsGenesisDir = new File(legacyRomsDir, "genesis");
+		this.romsNesDir = new File(legacyRomsDir, "nes");
+		this.savesGenesisDir = new File(new File(root, "saves"), "genesis");
+		this.savesNesDir = new File(new File(root, "saves"), "nes");
+		this.statesGenesisDir = new File(new File(root, "states"), "genesis");
+		this.statesNesDir = new File(new File(root, "states"), "nes");
+		this.systemDir = new File(root, "system");
+
 		//noinspection ResultOfMethodCallIgnored
-		romsDir.mkdirs();
+		romsGenesisDir.mkdirs();
 		//noinspection ResultOfMethodCallIgnored
-		savesDir.mkdirs();
+		romsNesDir.mkdirs();
 		//noinspection ResultOfMethodCallIgnored
-		statesDir.mkdirs();
+		savesGenesisDir.mkdirs();
+		//noinspection ResultOfMethodCallIgnored
+		savesNesDir.mkdirs();
+		//noinspection ResultOfMethodCallIgnored
+		statesGenesisDir.mkdirs();
+		//noinspection ResultOfMethodCallIgnored
+		statesNesDir.mkdirs();
 		//noinspection ResultOfMethodCallIgnored
 		systemDir.mkdirs();
+
+		migrateLegacyFlatRoms(legacyRomsDir);
 	}
 
-	public File getRomsDir() { return romsDir; }
-	public File getSavesDir() { return savesDir; }
-	public File getStatesDir() { return statesDir; }
-	public File getSystemDir() { return systemDir; }
+	private void migrateLegacyFlatRoms(File legacyRomsDir) {
+		File[] list = legacyRomsDir.listFiles();
+		if (list == null) return;
+		for (File f : list) {
+			if (!f.isFile()) continue;
+			if (isGenesisExtension(f.getName())) {
+				File dst = new File(romsGenesisDir, f.getName());
+				if (!dst.exists()) {
+					//noinspection ResultOfMethodCallIgnored
+					f.renameTo(dst);
+				}
+			} else if (isNesExtension(f.getName())) {
+				File dst = new File(romsNesDir, f.getName());
+				if (!dst.exists()) {
+					//noinspection ResultOfMethodCallIgnored
+					f.renameTo(dst);
+				}
+			}
+		}
+	}
+
+	public File getRomsDir(int consoleType) {
+		return consoleType == GensNative.CONSOLE_NES ? romsNesDir : romsGenesisDir;
+	}
+
+	public File getSavesDir(int consoleType) {
+		return consoleType == GensNative.CONSOLE_NES ? savesNesDir : savesGenesisDir;
+	}
+
+	public File getStatesDir(int consoleType) {
+		return consoleType == GensNative.CONSOLE_NES ? statesNesDir : statesGenesisDir;
+	}
+
+	public File getSystemDir() {
+		return systemDir;
+	}
 
 	public static String normalizeFileName(String rawName) {
 		if (rawName == null) return "";
@@ -70,7 +127,7 @@ public final class RomManager {
 		return name;
 	}
 
-	public static boolean isRomExtension(String fileName) {
+	public static boolean isGenesisExtension(String fileName) {
 		String low = fileName.toLowerCase(Locale.ROOT);
 		return low.endsWith(".smd")
 			|| low.endsWith(".bin")
@@ -83,9 +140,21 @@ public final class RomManager {
 			|| low.endsWith(".sg");
 	}
 
+	public static boolean isNesExtension(String fileName) {
+		String low = fileName.toLowerCase(Locale.ROOT);
+		return low.endsWith(".nes")
+			|| low.endsWith(".fds")
+			|| low.endsWith(".unf")
+			|| low.endsWith(".unif");
+	}
+
+	public static boolean isAnyRomExtension(String fileName) {
+		return isGenesisExtension(fileName) || isNesExtension(fileName);
+	}
+
 	public static boolean isSupportedUpload(String fileName) {
 		String low = fileName.toLowerCase(Locale.ROOT);
-		return isRomExtension(low) || low.endsWith(".zip") || low.endsWith(".srm") || low.endsWith(".state");
+		return isAnyRomExtension(low) || low.endsWith(".zip") || low.endsWith(".srm") || low.endsWith(".state");
 	}
 
 	public static String stripExtension(String fileName) {
@@ -100,31 +169,34 @@ public final class RomManager {
 			: "ROM";
 	}
 
-	public File getSramFile(File romFile) {
-		return new File(savesDir, stripExtension(romFile.getName()) + ".srm");
+	public File getSramFile(int consoleType, File romFile) {
+		return new File(getSavesDir(consoleType), stripExtension(romFile.getName()) + ".srm");
 	}
 
-	public File getStateFile(File romFile, int slot) {
-		return new File(statesDir, stripExtension(romFile.getName()) + "_slot" + slot + ".state");
+	public File getStateFile(int consoleType, File romFile, int slot) {
+		return new File(getStatesDir(consoleType), stripExtension(romFile.getName()) + "_slot" + slot + ".state");
 	}
 
-	public boolean hasAnySaveForRom(File romFile) {
-		if (getSramFile(romFile).exists()) return true;
+	public boolean hasAnySaveForRom(int consoleType, File romFile) {
+		if (getSramFile(consoleType, romFile).exists()) return true;
 		for (int s = 1; s <= 3; s++) {
-			if (getStateFile(romFile, s).exists()) return true;
+			if (getStateFile(consoleType, romFile, s).exists()) return true;
 		}
 		return false;
 	}
 
-	public List<File> listRoms() {
-		File[] list = romsDir.listFiles();
+	public List<File> listRoms(int consoleType) {
+		File dir = getRomsDir(consoleType);
+		File[] list = dir.listFiles();
 		if (list == null || list.length == 0) {
 			return Collections.emptyList();
 		}
 		List<File> roms = new ArrayList<>();
 		for (File f : list) {
-			if (f.isFile() && isRomExtension(f.getName()) && f.length() > 0) {
-				roms.add(f);
+			if (f.isFile() && f.length() > 0 && !f.getName().endsWith(".tmp")) {
+				if (consoleType == GensNative.CONSOLE_NES ? isNesExtension(f.getName()) : isGenesisExtension(f.getName())) {
+					roms.add(f);
+				}
 			}
 		}
 		Collections.sort(roms, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
@@ -132,68 +204,26 @@ public final class RomManager {
 	}
 
 	/**
-	 * Deinterleaves Super Magic Drive (.smd) 16KB blocks or strips 512-byte copier header
-	 * into a clean flat binary Genesis ROM.
+	 * Imports a Genesis or NES ROM (raw or inside .zip) or save file (.srm / .state).
+	 * Keeps original Genesis bytes intact so Genesis-Plus-GX's official load_rom() handles
+	 * .smd deinterleaving, 512-byte headers, and byte-swapping cleanly without corruption.
 	 */
-	public static byte[] deinterleaveIfSmd(byte[] data) {
-		if (data == null || data.length <= 512) {
-			return data;
-		}
-
-		boolean isSmdSize = ((data.length - 512) % 16384) == 0;
-		boolean hasSmdSig = (data[8] & 0xFF) == 0xAA && (data[9] & 0xFF) == 0xBB;
-		boolean isStandardSega = data.length > 0x104
-			&& data[0x100] == 'S' && data[0x101] == 'E'
-			&& data[0x102] == 'G' && data[0x103] == 'A';
-
-		if ((hasSmdSig || isSmdSize) && !isStandardSega) {
-			int bodyLen = data.length - 512;
-			int numBlocks = bodyLen / 16384;
-			byte[] result = new byte[numBlocks * 16384];
-			int outIdx = 0;
-			for (int b = 0; b < numBlocks; b++) {
-				int blkOffset = 512 + b * 16384;
-				int half = 8192;
-				for (int i = 0; i < half; i++) {
-					result[outIdx++] = data[blkOffset + half + i]; // Even byte
-					result[outIdx++] = data[blkOffset + i];        // Odd byte
-				}
-			}
-			return result;
-		}
-
-		// Plain 512-byte header without interleaving
-		if (data.length > 0x104 + 512
-			&& data[0x100 + 512] == 'S' && data[0x101 + 512] == 'E'
-			&& data[0x102 + 512] == 'G' && data[0x103 + 512] == 'A') {
-			byte[] trimmed = new byte[data.length - 512];
-			System.arraycopy(data, 512, trimmed, 0, trimmed.length);
-			return trimmed;
-		}
-
-		return data;
-	}
-
-	/**
-	 * Imports a ROM (.smd/.bin/.gen/.md/.zip/...) or save (.srm/.state) stream into app storage.
-	 * Returns the installed filename(s) description.
-	 */
-	public String importStream(InputStream input, String rawName) throws IOException {
+	public ImportResult importStream(InputStream input, String rawName, int activeTabConsole) throws IOException {
 		String clean = normalizeFileName(rawName);
 		String low = clean.toLowerCase(Locale.ROOT);
 
 		if (low.endsWith(".srm")) {
 			byte[] bytes = readAllBytes(input, 2 * 1024 * 1024);
-			File dst = new File(savesDir, clean);
+			File dst = new File(getSavesDir(activeTabConsole), clean);
 			writeBytesAtomic(dst, bytes);
-			return clean + " (Save SRAM)";
+			return new ImportResult(activeTabConsole, clean + " (Save SRAM)");
 		}
 
 		if (low.endsWith(".state")) {
 			byte[] bytes = readAllBytes(input, 8 * 1024 * 1024);
-			File dst = new File(statesDir, clean);
+			File dst = new File(getStatesDir(activeTabConsole), clean);
 			writeBytesAtomic(dst, bytes);
-			return clean + " (Save State)";
+			return new ImportResult(activeTabConsole, clean + " (Save State)");
 		}
 
 		if (low.endsWith(".zip")) {
@@ -203,43 +233,38 @@ public final class RomManager {
 					if (entry.isDirectory()) continue;
 					String entryName = new File(entry.getName()).getName();
 					if (entryName.startsWith("._") || entry.getName().contains("__MACOSX")) continue;
-					if (isRomExtension(entryName)) {
-						byte[] rawRom = readAllBytes(zis, 16 * 1024 * 1024);
-						return saveProcessedRom(entryName, rawRom);
+					if (isNesExtension(entryName)) {
+						byte[] data = readAllBytes(zis, 16 * 1024 * 1024);
+						File dst = new File(romsNesDir, entryName);
+						writeBytesAtomic(dst, data);
+						return new ImportResult(GensNative.CONSOLE_NES, "[NES] " + entryName + " (" + formatBytes(data.length) + ")");
+					}
+					if (isGenesisExtension(entryName)) {
+						byte[] data = readAllBytes(zis, 16 * 1024 * 1024);
+						File dst = new File(romsGenesisDir, entryName);
+						writeBytesAtomic(dst, data);
+						return new ImportResult(GensNative.CONSOLE_GENESIS, "[Genesis] " + entryName + " (" + formatBytes(data.length) + ")");
 					}
 				}
 			}
-			throw new IOException("No se encontró ninguna ROM compatible dentro del ZIP");
+			throw new IOException("No se encontró ninguna ROM Genesis/NES compatible dentro del ZIP");
 		}
 
-		if (isRomExtension(low)) {
-			byte[] rawRom = readAllBytes(input, 16 * 1024 * 1024);
-			return saveProcessedRom(clean, rawRom);
+		if (isNesExtension(low)) {
+			byte[] data = readAllBytes(input, 16 * 1024 * 1024);
+			File dst = new File(romsNesDir, clean);
+			writeBytesAtomic(dst, data);
+			return new ImportResult(GensNative.CONSOLE_NES, "[NES] " + clean + " (" + formatBytes(data.length) + ")");
+		}
+
+		if (isGenesisExtension(low)) {
+			byte[] data = readAllBytes(input, 16 * 1024 * 1024);
+			File dst = new File(romsGenesisDir, clean);
+			writeBytesAtomic(dst, data);
+			return new ImportResult(GensNative.CONSOLE_GENESIS, "[Genesis] " + clean + " (" + formatBytes(data.length) + ")");
 		}
 
 		throw new IOException("Formato no compatible: " + rawName);
-	}
-
-	private String saveProcessedRom(String fileName, byte[] rawBytes) throws IOException {
-		String low = fileName.toLowerCase(Locale.ROOT);
-		byte[] finalBytes = rawBytes;
-		String destName = fileName;
-
-		boolean isGenesisCandidate = low.endsWith(".smd") || low.endsWith(".bin")
-			|| low.endsWith(".gen") || low.endsWith(".md") || low.endsWith(".68k");
-		if (isGenesisCandidate) {
-			byte[] converted = deinterleaveIfSmd(rawBytes);
-			if (converted != rawBytes) {
-				finalBytes = converted;
-				if (low.endsWith(".smd")) {
-					destName = stripExtension(fileName) + ".bin";
-				}
-			}
-		}
-
-		File dst = new File(romsDir, destName);
-		writeBytesAtomic(dst, finalBytes);
-		return destName + " (" + formatBytes(finalBytes.length) + ")";
 	}
 
 	private static byte[] readAllBytes(InputStream in, int maxBytes) throws IOException {

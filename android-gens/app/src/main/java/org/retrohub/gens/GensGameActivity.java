@@ -20,15 +20,16 @@ import android.widget.Toast;
 import java.io.File;
 
 /**
- * Native fullscreen Sega Genesis gameplay activity.
- * Runs Genesis Plus GX on a high-priority audio-paced thread driving low-latency AudioTrack
- * and on-demand OpenGL ES 2.0 rendering.
+ * Unified native fullscreen gameplay activity for Sega Genesis (Genesis Plus GX)
+ * and Nintendo NES (FCEUmm). Drives low-latency AudioTrack and OpenGL ES 2.0 on demand.
  */
 public class GensGameActivity extends Activity {
 	public static final String EXTRA_ROM_PATH = "gens_rom_path";
+	public static final String EXTRA_CONSOLE_TYPE = "gens_console_type";
 	public static final String PREFS_NAME = "gens_native_prefs";
 	public static final String KEY_SIX_BUTTON = "six_button_pad";
 	public static final String KEY_CRT_SCANLINES = "crt_scanlines";
+	public static final String KEY_LAST_CONSOLE = "last_console_tab";
 
 	private GensGLSurfaceView glView;
 	private GamepadOverlayView gamepadOverlay;
@@ -41,6 +42,7 @@ public class GensGameActivity extends Activity {
 	private RomManager romManager;
 	private File romFile;
 	private File sramFile;
+	private int consoleType = GensNative.CONSOLE_GENESIS;
 
 	private volatile boolean running = false;
 	private volatile boolean paused = false;
@@ -69,6 +71,10 @@ public class GensGameActivity extends Activity {
 		applyImmersiveFullscreen();
 
 		String romPath = getIntent() != null ? getIntent().getStringExtra(EXTRA_ROM_PATH) : null;
+		consoleType = getIntent() != null
+			? getIntent().getIntExtra(EXTRA_CONSOLE_TYPE, GensNative.CONSOLE_GENESIS)
+			: GensNative.CONSOLE_GENESIS;
+
 		if (romPath == null || !new File(romPath).exists()) {
 			Toast.makeText(this, "No se encontró el archivo ROM", Toast.LENGTH_SHORT).show();
 			finish();
@@ -77,7 +83,7 @@ public class GensGameActivity extends Activity {
 
 		romManager = new RomManager(this);
 		romFile = new File(romPath);
-		sramFile = romManager.getSramFile(romFile);
+		sramFile = romManager.getSramFile(consoleType, romFile);
 
 		SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 		sixButtonMode = prefs.getBoolean(KEY_SIX_BUTTON, true);
@@ -91,22 +97,25 @@ public class GensGameActivity extends Activity {
 		btnCrt = findViewById(R.id.btn_crt);
 		btnPadMode = findViewById(R.id.btn_pad_mode);
 
+		gamepadOverlay.setConsoleType(consoleType);
 		gamepadOverlay.setSixButtonMode(sixButtonMode);
 		gamepadOverlay.setInputListener(mask -> {
 			touchMask = mask;
 			pushCombinedInput();
 		});
 
+		btnPadMode.setVisibility(consoleType == GensNative.CONSOLE_GENESIS ? View.VISIBLE : View.GONE);
 		setupQuickMenuButtons(prefs);
 
 		boolean loaded = GensNative.nativeLoadRom(
+			consoleType,
 			romFile.getAbsolutePath(),
 			romManager.getSystemDir().getAbsolutePath(),
-			romManager.getSavesDir().getAbsolutePath(),
+			romManager.getSavesDir(consoleType).getAbsolutePath(),
 			sixButtonMode
 		);
 		if (!loaded) {
-			Toast.makeText(this, "No se pudo cargar la ROM: " + romFile.getName(), Toast.LENGTH_LONG).show();
+			Toast.makeText(this, "No se pudo iniciar la ROM: " + romFile.getName(), Toast.LENGTH_LONG).show();
 			finish();
 			return;
 		}
@@ -142,14 +151,14 @@ public class GensGameActivity extends Activity {
 		});
 
 		findViewById(R.id.btn_save_state).setOnClickListener(v -> {
-			File stateFile = romManager.getStateFile(romFile, currentSlot);
+			File stateFile = romManager.getStateFile(consoleType, romFile, currentSlot);
 			boolean ok = GensNative.nativeSaveState(stateFile.getAbsolutePath());
 			Toast.makeText(this, ok ? "💾 Guardado en Slot " + currentSlot : "Error al guardar estado", Toast.LENGTH_SHORT).show();
 			quickMenuBar.setVisibility(View.GONE);
 		});
 
 		findViewById(R.id.btn_load_state).setOnClickListener(v -> {
-			File stateFile = romManager.getStateFile(romFile, currentSlot);
+			File stateFile = romManager.getStateFile(consoleType, romFile, currentSlot);
 			if (!stateFile.exists()) {
 				Toast.makeText(this, "No hay partida guardada en Slot " + currentSlot, Toast.LENGTH_SHORT).show();
 				return;
@@ -200,74 +209,92 @@ public class GensGameActivity extends Activity {
 	}
 
 	private AudioTrack createLowLatencyAudioTrack(int sampleRate) {
-		int minBufBytes = AudioTrack.getMinBufferSize(
-			sampleRate,
-			AudioFormat.CHANNEL_OUT_STEREO,
-			AudioFormat.ENCODING_PCM_16BIT
-		);
-		// ~3 frames (~50ms) stereo 16-bit PCM for ultra-responsive crackle-free audio
-		int frameBytes = (sampleRate / 60) * 4;
-		int bufferBytes = Math.max(minBufBytes, frameBytes * 3);
-
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-			AudioAttributes attrs = new AudioAttributes.Builder()
-				.setUsage(AudioAttributes.USAGE_GAME)
-				.setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-				.build();
-			AudioFormat fmt = new AudioFormat.Builder()
-				.setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-				.setSampleRate(sampleRate)
-				.setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-				.build();
-			return new AudioTrack.Builder()
-				.setAudioAttributes(attrs)
-				.setAudioFormat(fmt)
-				.setBufferSizeInBytes(bufferBytes)
-				.setTransferMode(AudioTrack.MODE_STREAM)
-				.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-				.build();
-		} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-			AudioAttributes attrs = new AudioAttributes.Builder()
-				.setUsage(AudioAttributes.USAGE_GAME)
-				.setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-				.build();
-			AudioFormat fmt = new AudioFormat.Builder()
-				.setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-				.setSampleRate(sampleRate)
-				.setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-				.build();
-			return new AudioTrack.Builder()
-				.setAudioAttributes(attrs)
-				.setAudioFormat(fmt)
-				.setBufferSizeInBytes(bufferBytes)
-				.setTransferMode(AudioTrack.MODE_STREAM)
-				.build();
-		} else {
-			//noinspection deprecation
-			return new AudioTrack(
-				AudioManager.STREAM_MUSIC,
+		try {
+			int minBufBytes = AudioTrack.getMinBufferSize(
 				sampleRate,
 				AudioFormat.CHANNEL_OUT_STEREO,
-				AudioFormat.ENCODING_PCM_16BIT,
-				bufferBytes,
-				AudioTrack.MODE_STREAM
+				AudioFormat.ENCODING_PCM_16BIT
 			);
+			if (minBufBytes <= 0) {
+				minBufBytes = 4096;
+			}
+			int frameBytes = (sampleRate / 60) * 4;
+			int bufferBytes = Math.max(minBufBytes, frameBytes * 3);
+
+			AudioTrack track;
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+				AudioAttributes attrs = new AudioAttributes.Builder()
+					.setUsage(AudioAttributes.USAGE_GAME)
+					.setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+					.build();
+				AudioFormat fmt = new AudioFormat.Builder()
+					.setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+					.setSampleRate(sampleRate)
+					.setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+					.build();
+				track = new AudioTrack.Builder()
+					.setAudioAttributes(attrs)
+					.setAudioFormat(fmt)
+					.setBufferSizeInBytes(bufferBytes)
+					.setTransferMode(AudioTrack.MODE_STREAM)
+					.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+					.build();
+			} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+				AudioAttributes attrs = new AudioAttributes.Builder()
+					.setUsage(AudioAttributes.USAGE_GAME)
+					.setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+					.build();
+				AudioFormat fmt = new AudioFormat.Builder()
+					.setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+					.setSampleRate(sampleRate)
+					.setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+					.build();
+				track = new AudioTrack.Builder()
+					.setAudioAttributes(attrs)
+					.setAudioFormat(fmt)
+					.setBufferSizeInBytes(bufferBytes)
+					.setTransferMode(AudioTrack.MODE_STREAM)
+					.build();
+			} else {
+				//noinspection deprecation
+				track = new AudioTrack(
+					AudioManager.STREAM_MUSIC,
+					sampleRate,
+					AudioFormat.CHANNEL_OUT_STEREO,
+					AudioFormat.ENCODING_PCM_16BIT,
+					bufferBytes,
+					AudioTrack.MODE_STREAM
+				);
+			}
+			if (track.getState() == AudioTrack.STATE_INITIALIZED) {
+				return track;
+			}
+			track.release();
+		} catch (Exception ignored) {
 		}
+		return null;
 	}
 
 	private void startEmulationLoop() {
 		int sampleRate = Math.max(22050, GensNative.nativeGetSampleRate());
+		double fps = GensNative.nativeGetFps();
+		final long frameNs = (long) (1_000_000_000.0 / (fps > 10.0 ? fps : 60.0));
+
 		audioTrack = createLowLatencyAudioTrack(sampleRate);
-		audioTrack.play();
+		if (audioTrack != null) {
+			audioTrack.play();
+		}
 
 		running = true;
 		emuThread = new Thread(() -> {
 			Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
 			short[] pcm = new short[4096];
 			int frameCounter = 0;
+			long nextFrameTime = System.nanoTime();
 
 			while (running) {
 				if (paused) {
+					nextFrameTime = System.nanoTime();
 					try {
 						Thread.sleep(20);
 					} catch (InterruptedException ignored) {
@@ -281,6 +308,19 @@ public class GensGameActivity extends Activity {
 
 				if (sampleCount > 0 && audioTrack != null) {
 					audioTrack.write(pcm, 0, sampleCount);
+				} else {
+					// Fallback nanosecond frame pacer if no audio samples or AudioTrack unavailable
+					nextFrameTime += frameNs;
+					long sleepNs = nextFrameTime - System.nanoTime();
+					if (sleepNs > 1_000_000L) {
+						try {
+							Thread.sleep(sleepNs / 1_000_000L, (int) (sleepNs % 1_000_000L));
+						} catch (InterruptedException ignored) {
+							break;
+						}
+					} else if (sleepNs < -frameNs * 4L) {
+						nextFrameTime = System.nanoTime();
+					}
 				}
 
 				frameCounter++;
@@ -289,7 +329,7 @@ public class GensGameActivity extends Activity {
 					GensNative.nativeSaveSram(sramFile.getAbsolutePath());
 				}
 			}
-		}, "GensEmuThread");
+		}, "RetroEmuThread");
 		emuThread.start();
 	}
 
@@ -374,19 +414,19 @@ public class GensGameActivity extends Activity {
 		);
 	}
 
-	// Physical Bluetooth / USB Gamepad & Keyboard support
+	// Physical Bluetooth / USB Gamepad support for both Genesis & NES
 	private int mapHardwareKey(int keyCode) {
 		switch (keyCode) {
 			case KeyEvent.KEYCODE_DPAD_UP:    return GensNative.BTN_UP;
 			case KeyEvent.KEYCODE_DPAD_DOWN:  return GensNative.BTN_DOWN;
 			case KeyEvent.KEYCODE_DPAD_LEFT:  return GensNative.BTN_LEFT;
 			case KeyEvent.KEYCODE_DPAD_RIGHT: return GensNative.BTN_RIGHT;
-			case KeyEvent.KEYCODE_BUTTON_X:   return GensNative.BTN_A;
-			case KeyEvent.KEYCODE_BUTTON_A:   return GensNative.BTN_B;
-			case KeyEvent.KEYCODE_BUTTON_B:   return GensNative.BTN_C;
-			case KeyEvent.KEYCODE_BUTTON_L1:  return GensNative.BTN_X;
-			case KeyEvent.KEYCODE_BUTTON_Y:   return GensNative.BTN_Y;
-			case KeyEvent.KEYCODE_BUTTON_R1:  return GensNative.BTN_Z;
+			case KeyEvent.KEYCODE_BUTTON_X:   return GensNative.BTN_A; // Genesis A / NES Turbo B
+			case KeyEvent.KEYCODE_BUTTON_A:   return GensNative.BTN_B; // Genesis B / NES B
+			case KeyEvent.KEYCODE_BUTTON_B:   return GensNative.BTN_C; // Genesis C / NES A
+			case KeyEvent.KEYCODE_BUTTON_Y:   return GensNative.BTN_Y; // Genesis Y / NES Turbo A
+			case KeyEvent.KEYCODE_BUTTON_L1:  return GensNative.BTN_X; // Genesis X
+			case KeyEvent.KEYCODE_BUTTON_R1:  return GensNative.BTN_Z; // Genesis Z
 			case KeyEvent.KEYCODE_BUTTON_START:  return GensNative.BTN_START;
 			case KeyEvent.KEYCODE_BUTTON_SELECT: return GensNative.BTN_MODE;
 			default: return 0;

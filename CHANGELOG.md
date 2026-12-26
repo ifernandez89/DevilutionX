@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### 📱 APK Nativa de Android (ARM64 + ARMv7), Lluvia Tristram 2.0 en SDL2, Gestor de MPQ/`.hsv`/`.sv` y Fix de Carga Web (2026-12-26)
+
+#### Lluvia Tristram 2.0 Hardware Nativa (`Source/engine/render/weather_overlay.cpp`, `scrollrt.cpp`, `dx.cpp`, `remaster_render.cpp`)
+- **Motor Nativo Diablo Rain 2.0 en SDL2 / OpenGL ES 2.0**: Port completo a C++ del motor de clima de Tristram ejecutado directamente por hardware GPU en `RenderPresent()` antes del mando virtual táctil:
+  - 3 capas de lluvia con paralaje (*Far*, *Mid* con doble trazo y *Near*), ráfagas de viento dinámicas, ciclo de intensidad y tinte cálido automático al pasar cerca de la hoguera, fragua y taberna.
+  - Salpicaduras isométricas en el suelo (pool zero-GC de 32 elementos), 20 ascuas flotantes, 10 reflejos de charcos y relámpagos con doble destello (*double-flash*).
+  - Normalizado con delta-time real (`60/90/120 Hz`), activo únicamente en exteriores de Tristram (`leveltype == DTYPE_TOWN`) y recortado con `SDL_RenderSetClipRect` por encima del panel HUD y fuera de los paneles laterales abiertos (inventario/baúl/tienda).
+- **Portabilidad Android NDK (`Source/engine/render/remaster_render.cpp`)**: Eliminado el `#include <SDL_opengl.h>` de escritorio en compilaciones no-Emscripten para garantizar compilación limpia con OpenGL ES 2.0 en Android NDK 28.
+
+#### Gestor de Archivos y Lanzador Nativo Android (`android-project/`)
+- **Lanzador Gótico y Cargador de Archivos (`DataActivity.java`, `ExternalFilesManager.java`, `ImportActivity.java`, `DevilutionXSDLActivity.java`, `activity_data.xml`)**:
+  - Acepta selección múltiple desde Android SAF (`ACTION_OPEN_DOCUMENT`, `*/*`) para **`diabdat.mpq`**, los **4 MPQ de Hellfire** (`hellfire.mpq`, `hfmonk.mpq`, `hfmusic.mpq`, `hfvoice.mpq`), **alijo compartido** (`stash.hsv` / `stash.sv`), **personajes** (`single_*.hsv`, `multi_*.hsv`, `*.sv`, `*.dsv`) y `diablo.ini`.
+  - Copia asíncrona en segundo plano (`ExecutorService`, búfer de 256 KB, escritura atómica `.tmp` y diálogo de progreso en MB/%) evitando bloqueos ANR al copiar los 507 MB de `diabdat.mpq`.
+  - Normaliza nombres alterados por Android (`.hsv.bin`, `.mpq.bin`, `.txt`, `(1)`), fuerza minúsculas limpias eliminando duplicados en mayúsculas, espeja `stash.*` a `stash_spawn.*`, crea copia jugable en Un Jugador (`single_0..9`) al importar `multi_*`, configura automáticamente `diablo.ini` en modo Hellfire y muestra estado en vivo (con aviso explícito si faltan MPQs de Hellfire para `.hsv`).
+  - Incluye selector de modo **🔥 Hellfire / ⚔️ Diablo 1**, borrado selectivo de archivos, descarga de demo `spawn.mpq`, opción *"Entrar directo al juego al abrir la app"* y acceso directo desde el ícono de la app (`shortcuts.xml`).
+- **Compilación Release Optimizada y Workflow Automático (`android-project/app/build.gradle`, `.github/workflows/build-android-apk.yml`)**:
+  - `applicationId "org.diasurgical.devilutionx.nightmare"`, ABIs `arm64-v8a` + `armeabi-v7a`, compilación Release `-O3` firmada para instalación directa en 1 toque y publicación automática como artefacto y Release `android-latest` en GitHub.
+
+#### Fix de Carga de `diabdat.mpq` en Navegador Móvil (`Packaging/emscripten/file-manager.js`, `index.html`, `sw.js`)
+- **Lectura por Bloques de 8 MB y Liberación de RAM**: Se corrigió el fallo al subir `diabdat.mpq` (507 MB) tras purgar el navegador: `fileInput.value` ahora se reinicia en `.finally()` (tras leer los `File` de Android Chrome en lugar de invalidarlos antes), los MPQ grandes se escriben en bloques de 8 MB (`file.slice()`) sin duplicar 3 copias de 507 MB en RAM antes de recargar, y el caché PWA sube a `diablo-retrohub-v13-cache` (`file-manager.js?v=tristram-112-v28`).
+
+---
+
 ### 🧹 Pantalla Limpia Móvil en Partida, Optimización de Rendimiento/Audio y Fix de Carga `.hsv` (2026-12-26)
 
 #### Pantalla 100% Limpia en Partida Móvil y PWA

@@ -1,127 +1,265 @@
 <?xml version="1.0" encoding="utf-8"?>
-<android.support.constraint.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
-	xmlns:app="http://schemas.android.com/apk/res-auto"
-	xmlns:tools="http://schemas.android.com/tools"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
 	android:layout_width="match_parent"
 	android:layout_height="match_parent"
-	tools:context=".DataActivity">
-
-	<TextView
-		android:id="@+id/headline"
-		android:layout_width="0dp"
-		android:layout_height="wrap_content"
-		android:layout_marginStart="16dp"
-		android:layout_marginTop="16dp"
-		android:text="@string/title_activity_data"
-		android:textSize="20sp"
-		android:textStyle="bold"
-		app:layout_constraintStart_toStartOf="parent"
-		app:layout_constraintTop_toTopOf="parent" />
-
-	<TextView
-		android:id="@+id/full_guide"
-		android:layout_width="0dp"
-		android:layout_height="wrap_content"
-		android:layout_marginStart="16dp"
-		android:layout_marginTop="16dp"
-		android:layout_marginEnd="16dp"
-		android:text="@string/guide_full_installation"
-		app:layout_constraintEnd_toEndOf="parent"
-		app:layout_constraintStart_toStartOf="parent"
-		app:layout_constraintTop_toBottomOf="@+id/headline" />
-
-	<TextView
-		android:id="@+id/spawn_guide"
-		android:layout_width="0dp"
-		android:layout_height="wrap_content"
-		android:layout_marginStart="16dp"
-		android:layout_marginTop="16dp"
-		android:layout_marginEnd="16dp"
-		android:text="@string/guide_shareware"
-		app:layout_constraintEnd_toEndOf="parent"
-		app:layout_constraintStart_toStartOf="parent"
-		app:layout_constraintTop_toBottomOf="@+id/check_data_button" />
-
-	<TextView
-		android:id="@+id/online_guide"
-		android:layout_width="0dp"
-		android:layout_height="wrap_content"
-		android:layout_marginStart="16dp"
-		android:layout_marginEnd="16dp"
-		android:layout_marginBottom="16dp"
-		android:text="@string/faq_link"
-		app:layout_constraintBottom_toBottomOf="parent"
-		app:layout_constraintEnd_toEndOf="parent"
-		app:layout_constraintStart_toStartOf="parent" />
+	android:background="@color/obsidian"
+	android:fillViewport="true">
 
 	<LinearLayout
-		android:id="@+id/import_buttons"
-		android:layout_width="0dp"
+		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
-		android:layout_marginStart="16dp"
-		android:layout_marginTop="16dp"
-		android:layout_marginEnd="16dp"
-		android:gravity="center"
-		android:orientation="horizontal"
-		app:layout_constraintEnd_toEndOf="parent"
-		app:layout_constraintStart_toStartOf="parent"
-		app:layout_constraintTop_toBottomOf="@+id/spawn_guide">
+		android:orientation="vertical"
+		android:padding="18dp">
 
-		<Button
-			android:id="@+id/import_button"
-			android:layout_width="wrap_content"
+		<!-- Header -->
+		<TextView
+			android:id="@+id/headline"
+			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:onClick="importData"
-			android:text="Import Data" />
-		<Space
-			android:layout_width="16dp"
-			android:layout_height="wrap_content" />
+			android:gravity="center"
+			android:text="DIABLO NIGHTMARE EDITION"
+			android:textColor="@color/gold"
+			android:textSize="22sp"
+			android:textStyle="bold"
+			android:letterSpacing="0.06" />
 
-		<Button
-			android:id="@+id/download_button"
-			android:layout_width="wrap_content"
+		<TextView
+			android:id="@+id/subtitle"
+			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:onClick="sendDownloadRequest"
-			android:text="@string/download_spawn" />
+			android:layout_marginTop="4dp"
+			android:gravity="center"
+			android:text="APK Nativa ARM64 • Lluvia Tristram 2.0 • Gestor MPQ y Saves (.hsv / .sv)"
+			android:textColor="@color/ash"
+			android:textSize="12sp" />
+
+		<!-- Primary Action Buttons -->
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="16dp"
+			android:orientation="vertical">
+
+			<Button
+				android:id="@+id/play_button"
+				android:layout_width="match_parent"
+				android:layout_height="54dp"
+				android:background="#8B1A1A"
+				android:onClick="startGame"
+				android:text="⚔️  JUGAR AHORA"
+				android:textColor="@color/parchment"
+				android:textSize="16sp"
+				android:textStyle="bold" />
+
+			<Button
+				android:id="@+id/import_button"
+				android:layout_width="match_parent"
+				android:layout_height="52dp"
+				android:layout_marginTop="10dp"
+				android:background="#2A1F18"
+				android:onClick="importData"
+				android:text="📂  CARGAR ARCHIVOS (.MPQ / .HSV / .SV)"
+				android:textColor="@color/gold"
+				android:textSize="14sp"
+				android:textStyle="bold" />
+		</LinearLayout>
+
+		<!-- Game Mode Switcher Card -->
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="14dp"
+			android:background="@color/card_bg"
+			android:orientation="vertical"
+			android:padding="12dp">
+
+			<TextView
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:text="MODO DE INICIO (diablo.ini)"
+				android:textColor="@color/gold"
+				android:textSize="12sp"
+				android:textStyle="bold" />
+
+			<LinearLayout
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="8dp"
+				android:orientation="horizontal">
+
+				<Button
+					android:id="@+id/mode_hellfire_btn"
+					android:layout_width="0dp"
+					android:layout_height="42dp"
+					android:layout_weight="1"
+					android:onClick="selectHellfireMode"
+					android:text="🔥 Hellfire (.hsv)"
+					android:textColor="@color/parchment"
+					android:textSize="13sp"
+					android:textStyle="bold" />
+
+				<Space
+					android:layout_width="10dp"
+					android:layout_height="wrap_content" />
+
+				<Button
+					android:id="@+id/mode_diablo_btn"
+					android:layout_width="0dp"
+					android:layout_height="42dp"
+					android:layout_weight="1"
+					android:onClick="selectDiabloMode"
+					android:text="⚔️ Diablo 1 (.sv)"
+					android:textColor="@color/parchment"
+					android:textSize="13sp"
+					android:textStyle="bold" />
+			</LinearLayout>
+		</LinearLayout>
+
+		<!-- Installed Files Checklist Card -->
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="14dp"
+			android:background="@color/card_bg"
+			android:orientation="vertical"
+			android:padding="14dp">
+
+			<TextView
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:text="ESTADO DE ARCHIVOS EN ESTE TELÉFONO"
+				android:textColor="@color/gold"
+				android:textSize="12sp"
+				android:textStyle="bold" />
+
+			<TextView
+				android:id="@+id/status_base_mpq"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="8dp"
+				android:text="Diablo Base: comprobando..."
+				android:textColor="@color/parchment"
+				android:textSize="13sp" />
+
+			<TextView
+				android:id="@+id/status_hellfire_mpq"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="6dp"
+				android:text="Hellfire (4 MPQ): comprobando..."
+				android:textColor="@color/parchment"
+				android:textSize="13sp" />
+
+			<TextView
+				android:id="@+id/status_stash"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="6dp"
+				android:text="Alijo Compartido (Stash): comprobando..."
+				android:textColor="@color/parchment"
+				android:textSize="13sp" />
+
+			<TextView
+				android:id="@+id/status_saves"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="6dp"
+				android:text="Personajes (.hsv / .sv): comprobando..."
+				android:textColor="@color/parchment"
+				android:textSize="13sp" />
+
+			<TextView
+				android:id="@+id/status_warning"
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="8dp"
+				android:textColor="#FFFFB74D"
+				android:textSize="12sp"
+				android:visibility="gone" />
+		</LinearLayout>
+
+		<!-- Tips Card -->
+		<TextView
+			android:id="@+id/full_guide"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="12dp"
+			android:text="Podés seleccionar varios archivos a la vez: DIABDAT.MPQ, los 4 MPQ de Hellfire (hellfire.mpq, hfmonk.mpq, hfmusic.mpq, hfvoice.mpq), stash.hsv / stash.sv y tus personajes (single_*.hsv, multi_*.hsv, *.sv)."
+			android:textColor="@color/ash"
+			android:textSize="12sp" />
+
+		<!-- Secondary Tools Row -->
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="12dp"
+			android:orientation="horizontal">
+
+			<Button
+				android:id="@+id/manage_delete_button"
+				android:layout_width="0dp"
+				android:layout_height="42dp"
+				android:layout_weight="1"
+				android:background="#2B1616"
+				android:onClick="openDeleteDialog"
+				android:text="🗑️ Borrar archivos"
+				android:textColor="#FFEF9A9A"
+				android:textSize="12sp" />
+
+			<Space
+				android:layout_width="10dp"
+				android:layout_height="wrap_content" />
+
+			<Button
+				android:id="@+id/download_button"
+				android:layout_width="0dp"
+				android:layout_height="42dp"
+				android:layout_weight="1"
+				android:background="#1D2621"
+				android:onClick="sendDownloadRequest"
+				android:text="⬇️ Demo spawn.mpq"
+				android:textColor="#FFA5D6A7"
+				android:textSize="12sp" />
+		</LinearLayout>
+
+		<!-- Auto-Launch Toggle -->
+		<CheckBox
+			android:id="@+id/auto_launch_checkbox"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="12dp"
+			android:text="Entrar directo al juego al abrir la app (mantené presionado el ícono de la app para volver a este gestor)"
+			android:textColor="@color/ash"
+			android:textSize="12sp" />
+
+		<!-- Storage Path -->
+		<TextView
+			android:id="@+id/storage_path_text"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="10dp"
+			android:textColor="#FF7A6D5E"
+			android:textSize="11sp" />
+
+		<!-- TV Gamepad hint (hidden on phones) -->
+		<TextView
+			android:id="@+id/gamepad_text"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:layout_marginTop="12dp"
+			android:gravity="center"
+			android:text="@string/gamepad_tv_text"
+			android:textColor="@color/ash"
+			android:visibility="gone" />
+
+		<ImageView
+			android:id="@+id/gamepad_icon"
+			android:layout_width="200dp"
+			android:layout_height="120dp"
+			android:layout_gravity="center_horizontal"
+			android:layout_marginTop="8dp"
+			android:src="@drawable/gamepad"
+			android:visibility="gone" />
 
 	</LinearLayout>
-
-	<Button
-		android:id="@+id/check_data_button"
-		android:layout_width="wrap_content"
-		android:layout_height="wrap_content"
-		android:layout_marginTop="16dp"
-		android:onClick="startGame"
-		android:text="@string/game_data_retry"
-		app:layout_constraintEnd_toEndOf="parent"
-		app:layout_constraintStart_toStartOf="parent"
-		app:layout_constraintTop_toBottomOf="@+id/full_guide" />
-
-	<ImageView
-		android:id="@+id/gamepad_icon"
-		android:layout_width="247dp"
-		android:layout_height="154dp"
-		android:layout_marginTop="16dp"
-		android:src="@drawable/gamepad"
-		android:visibility="gone"
-		app:layout_constraintEnd_toEndOf="parent"
-		app:layout_constraintStart_toStartOf="parent"
-		app:layout_constraintTop_toBottomOf="@+id/gamepad_text" />
-
-	<TextView
-		android:id="@+id/gamepad_text"
-		android:layout_width="0dp"
-		android:layout_height="wrap_content"
-		android:layout_marginStart="16dp"
-		android:layout_marginTop="16dp"
-		android:layout_marginEnd="16dp"
-		android:text="@string/gamepad_tv_text"
-		android:visibility="gone"
-		app:layout_constraintEnd_toEndOf="parent"
-		app:layout_constraintStart_toStartOf="parent"
-		app:layout_constraintTop_toBottomOf="@+id/import_buttons" />
-
-	<android.support.constraint.Group android:layout_width="wrap_content"
-		android:layout_height="wrap_content" />
-
-</android.support.constraint.ConstraintLayout>
+</ScrollView>

@@ -11,16 +11,16 @@ android {
 	compileSdk 35
 	defaultConfig {
 		if (buildAsApplication) {
-			applicationId "org.diasurgical.devilutionx"
+			applicationId "org.diasurgical.devilutionx.nightmare"
 		}
 		minSdkVersion 21
 		targetSdkVersion 35
-		versionCode 29
-		versionName project.file('../../VERSION').text.trim()
+		versionCode 30
+		versionName project.file('../../VERSION').text.trim() + "-nightmare"
 		externalNativeBuild {
 			cmake {
 				arguments "-DANDROID_STL=c++_static"
-				abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+				abiFilters 'arm64-v8a', 'armeabi-v7a'
 			}
 		}
 	}
@@ -29,6 +29,9 @@ android {
 			applicationIdSuffix ".dev"
 		}
 		release {
+			// Sign Release (-O3 native C++) APK with debug keystore when no release keystore is configured
+			// so it installs cleanly with 1 tap while delivering full native ARM64 performance.
+			signingConfig signingConfigs.debug
 			minifyEnabled false
 			proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
 		}
@@ -52,7 +55,6 @@ android {
 				buildStagingDirectory System.env.DevilutionX_Android_StagingDirectory
 			}
 		}
-
 	}
 
 	if (buildAsLibrary) {
@@ -70,5 +72,4 @@ android {
 
 dependencies {
 	implementation fileTree(include: ['*.jar'], dir: 'libs')
-	implementation 'com.android.support.constraint:constraint-layout:2.0.4'
 }

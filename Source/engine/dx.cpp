@@ -25,6 +25,7 @@
 #include "controls/plrctrls.h"
 #include "engine/render/primitive_render.hpp"
 #include "engine/render/remaster_render.hpp"
+#include "engine/render/weather_overlay.hpp"
 #include "headless_mode.hpp"
 #include "init.hpp"
 #include "options.h"
@@ -287,6 +288,8 @@ void RenderPresent()
 			if (SDL_RenderCopy(renderer, texture.get(), nullptr, nullptr) <= -1) ErrSdl();
 		}
 #endif
+
+		RenderHardwareWeather(renderer, gnScreenWidth, gnScreenHeight);
 
 		if (ControlMode == ControlTypes::VirtualGamepad) {
 			RenderVirtualGamepad(renderer);

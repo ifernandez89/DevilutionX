@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-	<string name="app_name">DevilutionX</string>
+	<string name="app_name">Diablo Nightmare</string>
+	<string name="import_short_label">Cargar MPQ / Saves</string>
+	<string name="missing_game_data">Primero cargá DIABDAT.MPQ o descargá la demo (spawn.mpq)</string>
+	<string name="download_spawn">Descargar Demo (spawn.mpq)</string>
+	<string name="download_started">Descargando spawn.mpq...</string>
 </resources>

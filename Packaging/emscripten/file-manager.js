@@ -70,8 +70,9 @@
 	if (fileInput) {
 		fileInput.addEventListener('change', (e) => {
 			const selected = Array.from(e.target.files || []);
-			fileInput.value = '';
-			handleFiles(selected);
+			handleFiles(selected).finally(() => {
+				try { fileInput.value = ''; } catch (err) {}
+			});
 		});
 	}
 
@@ -196,12 +197,41 @@
 			showToast('Procesando ' + validEntries.length + ' archivo(s)...');
 		}
 
+		// Chunked writer for large MPQs (e.g. 507 MB diabdat.mpq) to avoid mobile OOM
+		async function writeFileStreamed(file, destPath, labelName) {
+			const CHUNK_SIZE = 8 * 1024 * 1024; // 8 MB slices
+			const total = file.size || 0;
+			if (total <= CHUNK_SIZE) {
+				const data = new Uint8Array(await file.arrayBuffer());
+				FS.writeFile(destPath, data);
+				return data;
+			}
+			const stream = FS.open(destPath, 'w+');
+			let offset = 0;
+			let lastPct = -1;
+			try {
+				while (offset < total) {
+					const end = Math.min(offset + CHUNK_SIZE, total);
+					const sliceBuf = await file.slice(offset, end).arrayBuffer();
+					const chunk = new Uint8Array(sliceBuf);
+					FS.write(stream, chunk, 0, chunk.length, offset);
+					offset = end;
+					const pct = Math.floor((offset / total) * 100);
+					if (pct !== lastPct && pct % 10 === 0 && typeof showToast === 'function') {
+						lastPct = pct;
+						showToast('Cargando ' + labelName + '... ' + pct + '%');
+					}
+				}
+			} finally {
+				FS.close(stream);
+			}
+			return null;
+		}
+
 		for (const entry of validEntries) {
 			const file = entry.file;
 			const lowerName = entry.cleanName;
 			try {
-				const buf = await file.arrayBuffer();
-				const data = new Uint8Array(buf);
 				let destFilename = lowerName;
 
 				if (lowerName.endsWith('.mpq')) {
@@ -281,22 +311,21 @@
 					});
 				} catch (err) {}
 
-				// Write normalized file to IDBFS persistent directory
-				FS.writeFile(destPath, data);
+				// Write normalized file to IDBFS persistent directory (streamed for large MPQs to prevent mobile OOM)
+				const data = await writeFileStreamed(file, destPath, destFilename);
 
-				// Mirror to virtual RAM root
-				try { FS.writeFile('/' + destFilename, data); } catch (err) {}
-				if (lowerName === 'diabdat.mpq') {
-					try { FS.writeFile('/DIABDAT.MPQ', data); } catch (err) {}
+				// Only mirror small non-MPQ files to RAM root (we reload right after syncfs; duplicating 507MB MPQs crashes mobile RAM)
+				if (data && !lowerName.endsWith('.mpq')) {
+					try { FS.writeFile('/' + destFilename, data); } catch (err) {}
 				}
 
 				// Stash compatibility: mirror between retail and spawn variants
-				if (destFilename === 'stash.sv') {
+				if (data && destFilename === 'stash.sv') {
 					try {
 						FS.writeFile('/libsdl/diasurgical/devilution/stash_spawn.sv', data);
 						try { FS.writeFile('/stash_spawn.sv', data); } catch (e) {}
 					} catch (e) {}
-				} else if (destFilename === 'stash.hsv') {
+				} else if (data && destFilename === 'stash.hsv') {
 					try {
 						FS.writeFile('/libsdl/diasurgical/devilution/stash_spawn.hsv', data);
 						try { FS.writeFile('/stash_spawn.hsv', data); } catch (e) {}
@@ -305,7 +334,7 @@
 
 				// If a PC multiplayer save (multi_X.hsv/.sv) is uploaded on web (where MP is disabled),
 				// also install a playable Single Player copy so the hero appears in Single Player.
-				if (destFilename.startsWith('multi_')) {
+				if (data && destFilename.startsWith('multi_')) {
 					const spExt = destFilename.endsWith('.hsv') ? 'hsv' : 'sv';
 					const spSlot = getNextFreeSlot('single_', spExt);
 					const spFilename = `single_${spSlot}.${spExt}`;
@@ -317,7 +346,7 @@
 				}
 
 				// If running in spawn mode, also mirror single_ to spawn_ as an extra compatibility fallback
-				if (!hasDiabdat && destFilename.startsWith('single_')) {
+				if (data && !hasDiabdat && destFilename.startsWith('single_')) {
 					const spawnFilename = 'spawn_' + destFilename.substring('single_'.length);
 					try {
 						FS.writeFile('/libsdl/diasurgical/devilution/' + spawnFilename, data);
@@ -334,7 +363,7 @@
 				console.log('[File Manager] Instalado con éxito:', destFilename, '(' + formatBytes(file.size) + ')');
 			} catch (err) {
 				console.error('[File Manager] Error al escribir ' + file.name + ':', err);
-				errors.push(file.name);
+				errors.push(file.name + (err && err.message ? ' (' + err.message + ')' : ''));
 			}
 		}
 

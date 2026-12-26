@@ -12,11 +12,7 @@
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #define REMASTER_HAS_GLES 1
-#elif defined(USE_SDL3)
-#include <SDL3/SDL_opengl.h>
-#define REMASTER_HAS_GLES 0
 #else
-#include <SDL_opengl.h>
 #define REMASTER_HAS_GLES 0
 #endif
 

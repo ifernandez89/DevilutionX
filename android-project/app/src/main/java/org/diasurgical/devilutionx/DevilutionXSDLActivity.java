@@ -18,6 +18,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
 	private ExternalFilesManager fileManager;
 	private boolean noExit;
 
+	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 		// windowSoftInputMode=adjustPan stopped working
 		// for fullscreen apps after Android 7.0
@@ -31,6 +32,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
 		fileManager = new ExternalFilesManager(this);
 
 		migrateSaveGames();
+		fileManager.ensureNightmareDefaults(false);
 
 		super.onCreate(savedInstanceState);
 	}
@@ -38,11 +40,13 @@ public class DevilutionXSDLActivity extends SDLActivity {
 	/**
 	 * On app launch make sure the game data is present
 	 */
+	@Override
 	protected void onStart() {
 		super.onStart();
 
 		if (isMissingGameData()) {
 			Intent intent = new Intent(this, DataActivity.class);
+			intent.putExtra(DataActivity.EXTRA_OPEN_MANAGER, true);
 			startActivity(intent);
 			noExit = true;
 			this.finish();
@@ -53,6 +57,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
 	 * When the user exits the game, use System.exit(0)
 	 * to clear memory and prevent errors on restart
 	 */
+	@Override
 	protected void onDestroy() {
 		super.onDestroy();
 
@@ -71,27 +76,28 @@ public class DevilutionXSDLActivity extends SDLActivity {
 				getWindow().getDecorView().getWindowVisibleDisplayFrame(visibleSpace);
 
 				SurfaceView surface = mSurface;
-				SurfaceHolder holder = surface.getHolder();
-				holder.setFixedSize(visibleSpace.width(), visibleSpace.height());
+				if (surface != null) {
+					SurfaceHolder holder = surface.getHolder();
+					holder.setFixedSize(visibleSpace.width(), visibleSpace.height());
+				}
 			}
 		});
 	}
 
 	private boolean isMissingGameData() {
 		String lang = Locale.getDefault().toString();
-		if (lang.startsWith("pl") && !fileManager.hasFile("pl.mpq"))
+		if (lang.startsWith("pl") && !fileManager.hasFileIgnoreCase("pl.mpq"))
 			return true;
-		if (lang.startsWith("ru") && !fileManager.hasFile("ru.mpq"))
+		if (lang.startsWith("ru") && !fileManager.hasFileIgnoreCase("ru.mpq"))
 			return true;
-		File fonts_mpq = fileManager.getFile("/fonts.mpq");
-		if (lang.startsWith("ko") || lang.startsWith("zh") || lang.startsWith("ja") || fonts_mpq.exists()) {
-			if (!fonts_mpq.exists() || areFontsOutOfDate(fonts_mpq.getAbsolutePath()))
+		File fontsMpq = fileManager.getFile("fonts.mpq");
+		if (lang.startsWith("ko") || lang.startsWith("zh") || lang.startsWith("ja") || fontsMpq.exists()) {
+			if (!fontsMpq.exists() || areFontsOutOfDate(fontsMpq.getAbsolutePath()))
 				return true;
 		}
 
-		return !fileManager.hasFile("diabdat.mpq") &&
-				!fileManager.hasFile("DIABDAT.MPQ") &&
-				!fileManager.hasFile("spawn.mpq");
+		return !fileManager.hasFileIgnoreCase("diabdat.mpq")
+			&& !fileManager.hasFileIgnoreCase("spawn.mpq");
 	}
 
 	private void migrateSaveGames() {
@@ -106,11 +112,11 @@ public class DevilutionXSDLActivity extends SDLActivity {
 	/**
 	 * This method is called by SDL using JNI.
 	 */
-	public String getLocale()
-	{
+	public String getLocale() {
 		return Locale.getDefault().toString();
 	}
 
+	@Override
 	protected String[] getArguments() {
 		String externalDir = fileManager.getExternalFilesDirectory();
 
@@ -136,11 +142,12 @@ public class DevilutionXSDLActivity extends SDLActivity {
 		};
 	}
 
+	@Override
 	protected String[] getLibraries() {
 		return new String[]{
-				"devilutionx"
+			"devilutionx"
 		};
 	}
 
-	public static native boolean areFontsOutOfDate(String fonts_mpq);
+	public static native boolean areFontsOutOfDate(String fontsMpq);
 }

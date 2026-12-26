@@ -1757,6 +1757,12 @@ void DrawView(const Surface &out, Point startPosition)
 			window.nightmareWorld($0, $1, $2, $3, $4, $5, $6, $7);
 	}, out.at(0, 0), out.pitch(), out.w(), out.h(), GetMainPanel().position.y - 17,
 	    static_cast<int>(leveltype), IsLeftPanelOpen() || IsRightPanelOpen() || AutomapActive, SpellLights.data());
+#else
+	{
+		const int weatherLeft = IsLeftPanelOpen() ? SidePanelSize.width : 0;
+		const int weatherRight = IsRightPanelOpen() ? (out.w() - SidePanelSize.width) : out.w();
+		NotifyHardwareWeatherFrame(leveltype == DTYPE_TOWN, weatherLeft, weatherRight, GetMainPanel().position.y - 17);
+	}
 #endif
 	if (AutomapActive) {
 		DrawAutomap(out.subregionY(0, gnViewportHeight));

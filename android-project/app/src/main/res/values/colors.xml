@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 	<color name="red">#FFFC0000</color>
-	<color name="darkred">#FF7E0000</color>
+	<color name="darkred">#FF7E1212</color>
+	<color name="crimson">#FF9B1C1C</color>
+	<color name="obsidian">#FF0D0A08</color>
+	<color name="card_bg">#FF191310</color>
+	<color name="card_border">#FF4A3525</color>
+	<color name="gold">#FFD4AF37</color>
+	<color name="parchment">#FFF2E6D0</color>
+	<color name="ash">#FFB3A38C</color>
+	<color name="emerald">#FF2E7D32</color>
 	<color name="black">#FF000000</color>
 	<color name="white">#FFFFFFFF</color>
 </resources>

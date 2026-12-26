@@ -1,0 +1,106 @@
+name: Build Android APK (Nightmare Edition)
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'android-project/**'
+      - 'Source/**'
+      - 'CMake/**'
+      - 'CMakeLists.txt'
+      - 'VERSION'
+      - '.github/workflows/build-android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y gettext ninja-build
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Install Android NDK 28 and CMake 3.31
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "cmake;3.31.0" \
+            "ndk;28.0.13004108"
+
+      - name: Cache CMake native build folder
+        uses: actions/cache@v4
+        with:
+          path: android-project/app/.cxx
+          key: android-nightmare-cxx-v1-${{ hashFiles('CMakeLists.txt', 'CMake/**', 'Source/CMakeLists.txt', 'android-project/app/build.gradle') }}
+          restore-keys: |
+            android-nightmare-cxx-v1-
+
+      - name: Build Native Release APK (ARM64 + ARMv7, -O3)
+        working-directory: ${{ github.workspace }}/android-project
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare APK asset
+        run: |
+          APK_SRC="android-project/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "ERROR: Expected APK not found at $APK_SRC"
+            find android-project/app/build/outputs -maxdepth 4 -ls
+            exit 1
+          fi
+          cp "$APK_SRC" "Diablo-Nightmare-Android-arm64-armv7.apk"
+          ls -lh "Diablo-Nightmare-Android-arm64-armv7.apk"
+          sha256sum "Diablo-Nightmare-Android-arm64-armv7.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Diablo-Nightmare-Android-APK
+          path: Diablo-Nightmare-Android-arm64-armv7.apk
+          retention-days: 30
+
+      - name: Publish direct-download Release (android-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-latest"
+          TITLE="Diablo Nightmare Edition — Android APK (ARM64 + ARMv7)"
+          NOTES=$(cat <<'EOF'
+          APK nativa compilada en modo Release (`-O3` ARM64 + ARMv7) con:
+          - Motor nativo C++ / SDL2 OpenGL ES 2.0 y audio en hilo dedicado Android (sin cortes ni overhead WebAssembly).
+          - **Diablo Rain 2.0 Nativa** en Tristram (3 capas de lluvia, ráfagas de viento, relámpagos doble-flash, salpicaduras, reflejos en charcos y ascuas).
+          - **Gestor de Archivos y Lanzador integrado** para cargar `diabdat.mpq`, los 4 MPQ de Hellfire (`hellfire.mpq`, `hfmonk.mpq`, `hfmusic.mpq`, `hfvoice.mpq`), alijo compartido (`stash.hsv` / `stash.sv`) y personajes (`single_*.hsv`, `multi_*.hsv`, `*.sv`), con copia en segundo plano y barra de progreso.
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "Diablo-Nightmare-Android-arm64-armv7.apk" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --target "${{ github.sha }}"
+          else
+            gh release create "$TAG" "Diablo-Nightmare-Android-arm64-armv7.apk" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --target "${{ github.sha }}" \
+              --prerelease
+          fi

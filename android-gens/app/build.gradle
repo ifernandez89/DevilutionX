@@ -1,0 +1,50 @@
+apply plugin: 'com.android.application'
+
+android {
+	namespace 'org.retrohub.gens'
+	ndkVersion '28.0.13004108'
+	compileSdk 35
+
+	defaultConfig {
+		applicationId "org.retrohub.gens"
+		minSdkVersion 21
+		targetSdkVersion 35
+		versionCode 1
+		versionName "1.0.0-native"
+
+		externalNativeBuild {
+			cmake {
+				arguments "-DANDROID_STL=c++_static"
+				abiFilters 'arm64-v8a', 'armeabi-v7a'
+			}
+		}
+	}
+
+	buildTypes {
+		debug {
+			applicationIdSuffix ".dev"
+		}
+		release {
+			// Sign Release (-O3 native C/C++) APK for 1-tap direct install on Android
+			signingConfig signingConfigs.debug
+			minifyEnabled false
+			proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+		}
+	}
+
+	compileOptions {
+		sourceCompatibility JavaVersion.VERSION_17
+		targetCompatibility JavaVersion.VERSION_17
+	}
+
+	externalNativeBuild {
+		cmake {
+			path "src/main/cpp/CMakeLists.txt"
+			version "3.31.0+"
+		}
+	}
+}
+
+dependencies {
+	// Pure Android framework SDK (API 21-35) — zero external bloat
+}

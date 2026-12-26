@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_deep"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <!-- Header -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:letterSpacing="0.06"
+        android:text="GENS NATIVE 16-BIT"
+        android:textColor="@color/sega_cyan"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:text="Sega Genesis / Mega Drive • Genesis Plus GX ARM64 • Audio Nativo • 6 Botones"
+        android:textColor="@color/text_muted"
+        android:textSize="11sp" />
+
+    <!-- Primary Upload Button -->
+    <Button
+        android:id="@+id/btn_import_roms"
+        android:layout_width="match_parent"
+        android:layout_height="54dp"
+        android:layout_marginTop="14dp"
+        android:background="@color/sega_indigo"
+        android:text="📂  CARGAR ROMs (.SMD / .BIN / .GEN / .MD / .ZIP)"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <!-- Secondary Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_toggle_pad_default"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="@color/bg_elevated"
+            android:text="🎮 Mando: 6 Botones"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp" />
+
+        <Space
+            android:layout_width="8dp"
+            android:layout_height="wrap_content" />
+
+        <Button
+            android:id="@+id/btn_toggle_crt_default"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="@color/bg_elevated"
+            android:text="📺 CRT: OFF"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp" />
+
+        <Space
+            android:layout_width="8dp"
+            android:layout_height="wrap_content" />
+
+        <Button
+            android:id="@+id/btn_delete_roms"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@color/danger_bg"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="🗑️ Borrar"
+            android:textColor="@color/danger_text"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- Library Header -->
+    <TextView
+        android:id="@+id/txt_library_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:layout_marginBottom="6dp"
+        android:text="BIBLIOTECA DE CARTUCHOS (0)"
+        android:textColor="@color/sega_blue"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <!-- Scrollable ROM Library -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:id="@+id/rom_list_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <!-- Storage Footer -->
+    <TextView
+        android:id="@+id/txt_storage_info"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Soporta .smd (desentrelazado auto), .bin, .gen, .md, .zip, .sms, .gg y saves .srm / .state"
+        android:textColor="#FF64748B"
+        android:textSize="11sp" />
+
+</LinearLayout>

@@ -1,0 +1,97 @@
+name: Build Gens 16-Bit Native Android APK
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'android-gens/**'
+      - '.github/workflows/build-gens-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gens-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-gens-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Clone Genesis-Plus-GX libretro core (C source)
+        run: |
+          rm -rf android-gens/third_party/Genesis-Plus-GX
+          git clone --depth 1 https://github.com/libretro/Genesis-Plus-GX.git android-gens/third_party/Genesis-Plus-GX
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Install Android NDK 28 and CMake 3.31
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "cmake;3.31.0" \
+            "ndk;28.0.13004108"
+
+      - name: Build Native Release APK (ARM64 + ARMv7, -O3)
+        working-directory: ${{ github.workspace }}/android-gens
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare APK asset
+        run: |
+          APK_SRC="android-gens/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "ERROR: Expected APK not found at $APK_SRC"
+            find android-gens/app/build/outputs -maxdepth 4 -ls
+            exit 1
+          fi
+          cp "$APK_SRC" "Gens-Native-16Bit-Android-arm64-armv7.apk"
+          ls -lh "Gens-Native-16Bit-Android-arm64-armv7.apk"
+          sha256sum "Gens-Native-16Bit-Android-arm64-armv7.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gens-Native-16Bit-Android-APK
+          path: Gens-Native-16Bit-Android-arm64-armv7.apk
+          retention-days: 30
+
+      - name: Publish direct-download Release (gens-android-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="gens-android-latest"
+          TITLE="Gens 16-Bit Native — Sega Genesis / Mega Drive Android APK (ARM64 + ARMv7)"
+          NOTES=$(cat <<'EOF'
+          APK 100% nativa en C/C++ (`-O3` ARM64 + ARMv7) basada en **Genesis Plus GX (libretro)**:
+          - **Render OpenGL ES 2.0 (RGB565)** con relación 4:3 exacta y shader opcional de **CRT Scanlines** por GPU.
+          - **Audio nativo Android de baja latencia (`AudioTrack LOW_LATENCY`)** sincronizado a reloj de audio (FM YM2612 + PSG estéreo, cero cortes).
+          - **Mando táctil multitouch Sega de 6 botones** (`D-Pad` 8 direcciones con deslizamiento suave, `A/B/C` + `X/Y/Z`, `START`, `MODE`, alternable a 3 botones) + soporte de **mandos Bluetooth/USB**.
+          - **Biblioteca y Cargador de ROMs integrado**: acepta `.smd` (desentrelazado automático), `.bin`, `.gen`, `.md`, `.68k`, `.sms`, `.gg`, `.zip` (descompresión automática) y saves `.srm` / `.state` (3 slots de Save State + autoguardado SRAM).
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "Gens-Native-16Bit-Android-arm64-armv7.apk" --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --target "${{ github.sha }}"
+          else
+            gh release create "$TAG" "Gens-Native-16Bit-Android-arm64-armv7.apk" \
+              --title "$TITLE" \
+              --notes "$NOTES" \
+              --target "${{ github.sha }}" \
+              --prerelease
+          fi

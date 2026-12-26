@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### 🎮 APK 100% Nativa de Sega Genesis / Mega Drive (`Gens 16-Bit` ARM64 + ARMv7) (2026-12-26)
+
+#### Motor Nativo C/C++ + OpenGL ES 2.0 + Audio de Baja Latencia (`android-gens/`)
+- **Core Nativo Genesis Plus GX (`android-gens/app/src/main/cpp/CMakeLists.txt`, `gens_jni.cpp`)**: Compilación directa en C/C++ Release (`-O3`, `arm64-v8a` + `armeabi-v7a`) con puente JNI libretro, framebuffer RGB565 empaquetado sin stride artifacts, Save States en 3 slots, batería SRAM (`.srm`) automática y soporte de mandos Sega de 6 y 3 botones.
+- **Render GPU OpenGL ES 2.0 y CRT Scanlines (`android-gens/app/src/main/cpp/gles_renderer.cpp`, `GensGLSurfaceView.java`)**: Relación de aspecto 4:3 exacta con `GL_NEAREST` nítido y shader GPU opcional de **CRT Scanlines** con viñeta suave sin costo de CPU.
+- **Audio Nativo Sincronizado (`GensGameActivity.java`)**: Hilo de emulación dedicado (`THREAD_PRIORITY_URGENT_AUDIO`) escribiendo a `AudioTrack` en modo `PERFORMANCE_MODE_LOW_LATENCY` para sonido FM YM2612 estéreo sin cortes ni desfase.
+
+#### Mando Táctil Sega 6 Botones y Biblioteca/Cargador de ROMs (`GamepadOverlayView.java`, `RomManager.java`, `GensLauncherActivity.java`)
+- **Mando Táctil Multitouch Sega (`GamepadOverlayView.java`)**: Cruceta 8 direcciones con deslizamiento fluido, disposición curva de 6 botones (`A/B/C` + `X/Y/Z`, alternable a 3 botones), `START`, `MODE`, vibración háptica sutil y compatibilidad simultánea con mandos físicos Bluetooth/USB.
+- **Biblioteca y Cargador de ROMs (`RomManager.java`, `GensLauncherActivity.java`)**: Selección múltiple desde Android SAF para `.smd` (desentrelazado Super Magic Drive automático), `.bin`, `.gen`, `.md`, `.68k`, `.sms`, `.gg`, `.zip` (extracción automática) y saves `.srm`/`.state`, más menú rápido compacto en partida (`⚙️ Menú`: Pausa, Slot 1–3, Guardar/Cargar, CRT, 6B/3B, Reset, Salir).
+- **Workflow CI/Release (`.github/workflows/build-gens-apk.yml`)**: Compila automáticamente la APK Release (`org.retrohub.gens`) y la publica como artefacto y Release directo `gens-android-latest`.
+
+---
+
 ### 📱 APK Nativa de Android (ARM64 + ARMv7), Lluvia Tristram 2.0 en SDL2, Gestor de MPQ/`.hsv`/`.sv` y Fix de Carga Web (2026-12-26)
 
 #### Lluvia Tristram 2.0 Hardware Nativa (`Source/engine/render/weather_overlay.cpp`, `scrollrt.cpp`, `dx.cpp`, `remaster_render.cpp`)

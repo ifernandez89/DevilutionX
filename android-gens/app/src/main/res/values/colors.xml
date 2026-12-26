@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_deep">#FF090A14</color>
+    <color name="bg_card">#FF131629</color>
+    <color name="bg_elevated">#FF1C213D</color>
+    <color name="sega_blue">#FF3B82F6</color>
+    <color name="sega_indigo">#FF4F46E5</color>
+    <color name="sega_purple">#FF9333EA</color>
+    <color name="sega_cyan">#FF22D3EE</color>
+    <color name="text_primary">#FFF8FAFC</color>
+    <color name="text_muted">#FF94A3B8</color>
+    <color name="danger_bg">#FF3B151E</color>
+    <color name="danger_text">#FFFCA5A5</color>
+</resources>

@@ -117,7 +117,7 @@ target_compile_definitions(genesis_plus_gx_core PRIVATE
     HAVE_OPLL_CORE
     USE_PER_SOUND_CHANNELS_CONFIG
     MAXROMSIZE=16777216
-    GIT_VERSION=" native"
+    "INLINE=static inline"
 )
 
 target_compile_options(genesis_plus_gx_core PRIVATE
@@ -125,16 +125,11 @@ target_compile_options(genesis_plus_gx_core PRIVATE
     -DNDEBUG
     -ffast-math
     -funroll-loops
-    "-DINLINE=static inline"
     -Wno-unused-variable
     -Wno-unused-function
     -Wno-sign-compare
     -Wno-implicit-function-declaration
 )
-
-if(ANDROID_ABI STREQUAL "armeabi-v7a")
-    target_compile_definitions(genesis_plus_gx_core PRIVATE _ARM_ASSEM_)
-endif()
 
 add_library(gens_native SHARED
     gens_jni.cpp

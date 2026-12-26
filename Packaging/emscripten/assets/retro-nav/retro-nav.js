@@ -301,8 +301,23 @@
         }
     ];
 
-    // Filtered Catalog Exclusively for Mobile Devices (Sega Genesis, NES, SNES)
+    // Filtered Catalog for Mobile Devices (Diablo Native Touch + 8/16-Bit Consoles)
     const RETRO_CATALOG_MOBILE = [
+        {
+            category: '🔥 DIABLO I & HELLFIRE (CONTROLES TÁCTILES NATIVOS)',
+            items: [
+                {
+                    id: 'diablo',
+                    title: 'Diablo I: Nightmare Edition',
+                    subtitle: 'Mando Táctil Nativo + Toque Directo en Mundo',
+                    badge: '📱 TÁCTIL NATIVO',
+                    badgeClass: 'badge-mobile',
+                    icon: '🔥',
+                    url: `${BASE_PATH}index.html`,
+                    activeMatcher: (p) => !p.includes('/doom/') && !p.includes('/wolf3d/') && !p.includes('/gens/') && !p.includes('/minixp/') && !p.includes('/tinycore/') && !p.includes('/quake/') && !p.includes('/cavestory/') && !p.includes('/nes/') && !p.includes('/snes/') && !p.includes('/n64/') && !p.includes('/psx/') && !p.includes('/psp/') && !p.includes('/flash/') && !p.includes('/gunblood/')
+                }
+            ]
+        },
         {
             category: '📱 CONSOLAS CLÁSICAS MÓVILES (60 FPS)',
             items: [
@@ -452,16 +467,16 @@
             const link = document.createElement('link');
             link.id = 'retro-nav-css';
             link.rel = 'stylesheet';
-            link.href = `${BASE_PATH}assets/retro-nav/retro-nav.css?v=retro-hub-v9`;
+            link.href = `${BASE_PATH}assets/retro-nav/retro-nav.css?v=retro-hub-v10`;
             document.head.appendChild(link);
         }
 
-        // Ensure Virtual Gamepad and Mobile Interceptor is loaded
-        if (!document.getElementById('virtual-gamepad-js') && !window._virtualGamepadLoaded) {
+        // Ensure generic 8/16-bit Virtual Gamepad is loaded for console pages (Diablo uses native SDL touch)
+        if (BASE_PATH !== './' && !document.getElementById('virtual-gamepad-js') && !window._virtualGamepadLoaded) {
             window._virtualGamepadLoaded = true;
             const script = document.createElement('script');
             script.id = 'virtual-gamepad-js';
-            script.src = `${BASE_PATH}assets/mobile-controls/virtual-gamepad.js?v=gb-v8`;
+            script.src = `${BASE_PATH}assets/mobile-controls/virtual-gamepad.js?v=gb-v9`;
             document.head.appendChild(script);
         }
 

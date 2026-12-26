@@ -4,21 +4,7 @@
 <head>
 	<meta charset="utf-8">
 	<title>Diablo Nightmare Edition</title>
-	<script>
-		// Seamless Mobile Smart Routing: Direct mobile visitors to 16-Bit Mobile Console
-		(function() {
-			var ua = (navigator.userAgent || navigator.vendor || window.opera || '').toLowerCase();
-			var isMobileUA = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile|crios|touch|silk|kindle|samsung|pixel/i.test(ua);
-			var hasTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (navigator.msMaxTouchPoints > 0);
-			var isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-			var isSmallScreen = window.innerWidth <= 1024;
-			var forceDesktop = window.location.search.indexOf('force_desktop=1') !== -1;
-			if ((isMobileUA || (hasTouch && isSmallScreen) || isCoarse) && !forceDesktop) {
-				window.location.replace('gens/index.html');
-			}
-		})();
-	</script>
-	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 	<meta name="theme-color" content="#4f46e5">
 	<meta name="mobile-web-app-capable" content="yes">
 	<meta name="apple-mobile-web-app-capable" content="yes">
@@ -28,8 +14,7 @@
 	<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 	<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
 	<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon.png">
-	<link rel="stylesheet" href="assets/retro-nav/retro-nav.css?v=retro-hub-v9">
-	<link rel="stylesheet" href="assets/mobile-controls/virtual-gamepad.css?v=gb-v8">
+	<link rel="stylesheet" href="assets/retro-nav/retro-nav.css?v=retro-hub-v10">
 	<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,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">
 	<link rel="shortcut icon" href="data:image/png;base64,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">
 	<style>
@@ -76,7 +61,12 @@
 			padding: 0;
 			width: 100vw;
 			height: 100vh;
+			height: 100dvh;
 			overflow: hidden;
+			overscroll-behavior: none;
+			touch-action: none;
+			-webkit-touch-callout: none;
+			-webkit-tap-highlight-color: transparent;
 			background-color: #000000;
 			color: #e2d2a4;
 			display: flex;
@@ -89,6 +79,8 @@
 			position: relative;
 			width: 100vw;
 			height: 100vh;
+			height: 100dvh;
+			touch-action: none;
 			display: flex;
 			justify-content: center;
 			align-items: center;
@@ -123,6 +115,7 @@
 			-ms-user-select: none;
 			user-select: none;
 			-webkit-user-drag: none;
+			touch-action: none;
 			pointer-events: auto;
 			outline: none;
 		}
@@ -831,6 +824,93 @@
 			color: #888;
 			margin-top: 1.2rem;
 		}
+
+		/* Mobile Compact Controls & Native Touch Ergonomics */
+		#mobileMenuToggleBtn,
+		#mobileKeyboardBtn {
+			display: none;
+		}
+
+		#mobileSoftKeyboardInput {
+			position: fixed;
+			top: -100px;
+			left: -100px;
+			width: 1px;
+			height: 1px;
+			opacity: 0;
+			pointer-events: none;
+			font-size: 16px;
+		}
+
+		@media (pointer: coarse), (max-width: 900px) {
+			.retro-nav-top-slot {
+				top: 6px;
+				left: 8px;
+			}
+
+			#mobileMenuToggleBtn {
+				display: inline-flex;
+				position: fixed;
+				top: 6px;
+				left: 50%;
+				transform: translateX(-50%);
+				z-index: 1002;
+				padding: 5px 11px;
+				font-size: 12px;
+				opacity: 0.88;
+			}
+
+			#mobileKeyboardBtn {
+				display: inline-flex;
+			}
+
+			.top-toolbar {
+				display: none;
+				top: 42px;
+				left: 50%;
+				right: auto;
+				transform: translateX(-50%);
+				max-width: 92vw;
+				justify-content: center;
+				background: rgba(14, 11, 8, 0.94);
+				border: 1px solid #73592f;
+				border-radius: 8px;
+				padding: 8px;
+				box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85);
+				opacity: 1;
+				z-index: 1001;
+			}
+
+			.top-toolbar.mobile-open {
+				display: flex;
+			}
+
+			.top-toolbar .desktop-only-btn {
+				display: none;
+			}
+
+			.top-toolbar .ui-btn {
+				padding: 6px 10px;
+				font-size: 12px;
+			}
+
+			.modal-content,
+			.mpq-modal-box,
+			.crash-box {
+				width: 94vw;
+				max-height: 90dvh;
+				overflow-y: auto;
+				touch-action: pan-y;
+			}
+
+			#debugHud {
+				width: 94vw;
+				right: 3vw;
+				top: 46px;
+				max-height: 75dvh;
+				touch-action: pan-y;
+			}
+		}
 	</style>
 </head>
 
@@ -838,11 +918,15 @@
 	<!-- Retro Hub Global Dropdown Slot (Top-Left Fixed) -->
 	<div id="retro-nav-slot" class="retro-nav-top-slot"></div>
 
-	<div class="top-toolbar">
-		<button class="ui-btn" id="doomBtn" title="Lanzar DOOM & Freedoom (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('doom/index.html', '_blank', 'noopener,noreferrer')">💀 DOOM</button>
-		<button class="ui-btn" id="caveBtn" title="Lanzar Cave Story (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('cavestory/index.html', '_blank', 'noopener,noreferrer')">🐰 Cave Story</button>
-		<button class="ui-btn" id="gensBtn" title="Lanzar Gens Sega Genesis (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('gens/index.html', '_blank', 'noopener,noreferrer')">🎮 Gens</button>
-		<button class="ui-btn" id="tinyCoreBtn" title="Lanzar Tiny Core Linux (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('minixp/index.html', '_blank', 'noopener,noreferrer')">🐧 Tiny Core</button>
+	<button class="ui-btn" id="mobileMenuToggleBtn" type="button" aria-expanded="false" title="Opciones rápidas de Diablo">⚙️ Menú</button>
+	<input id="mobileSoftKeyboardInput" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Teclado móvil para Diablo" />
+
+	<div class="top-toolbar" id="topToolbar">
+		<button class="ui-btn desktop-only-btn" id="doomBtn" title="Lanzar DOOM & Freedoom (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('doom/index.html', '_blank', 'noopener,noreferrer')">💀 DOOM</button>
+		<button class="ui-btn desktop-only-btn" id="caveBtn" title="Lanzar Cave Story (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('cavestory/index.html', '_blank', 'noopener,noreferrer')">🐰 Cave Story</button>
+		<button class="ui-btn desktop-only-btn" id="gensBtn" title="Lanzar Gens Sega Genesis (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('gens/index.html', '_blank', 'noopener,noreferrer')">🎮 Gens</button>
+		<button class="ui-btn desktop-only-btn" id="tinyCoreBtn" title="Lanzar Tiny Core Linux (WebAssembly)" onclick="if(document.exitPointerLock) document.exitPointerLock(); window.open('minixp/index.html', '_blank', 'noopener,noreferrer')">🐧 Tiny Core</button>
+		<button class="ui-btn" id="mobileKeyboardBtn" type="button" title="Abrir teclado táctil (para escribir nombre o chat)">⌨️ Teclado</button>
 		<button class="ui-btn" id="remasterToggleBtn" title="Alternar filtro gráfico y clima (F2)">⚡ Ambiente · F2</button>
 		<button class="ui-btn" id="fileManagerBtn" title="Administrador de Archivos">📁 File Manager</button>
 		<button class="ui-btn" id="debugHudBtn" title="Mostrar/Ocultar Métricas y Consola de Depuración (F3)">📊 Debug HUD</button>
@@ -2086,10 +2170,6 @@
 		})();
 
 		function showMissingMpqModal() {
-			var ua = (navigator.userAgent || navigator.vendor || window.opera || '').toLowerCase();
-			var isMobile = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile|crios|touch|silk|kindle|samsung|pixel/i.test(ua) || ('ontouchstart' in window) || (window.innerWidth <= 1024);
-			if (isMobile && window.location.search.indexOf('force_desktop=1') === -1) return;
-
 			var m = document.getElementById('missingMpqModal');
 			if (m) {
 				m.style.display = 'flex';
@@ -2201,11 +2281,104 @@
 			}
 		});
 
+		// Mobile compact toolbar & soft-keyboard bridge for DevilutionX native touch mode
+		(function initMobileDiabloHelpers() {
+			var menuToggle = document.getElementById('mobileMenuToggleBtn');
+			var toolbar = document.getElementById('topToolbar');
+			var kbBtn = document.getElementById('mobileKeyboardBtn');
+			var kbInput = document.getElementById('mobileSoftKeyboardInput');
+
+			function setMenuOpen(open) {
+				if (!toolbar || !menuToggle) return;
+				toolbar.classList.toggle('mobile-open', open);
+				menuToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+			}
+
+			if (menuToggle && toolbar) {
+				menuToggle.addEventListener('click', function(e) {
+					e.stopPropagation();
+					setMenuOpen(!toolbar.classList.contains('mobile-open'));
+				});
+				toolbar.addEventListener('click', function(e) {
+					if (e.target && e.target.closest('button')) {
+						setMenuOpen(false);
+					}
+				});
+				document.addEventListener('pointerdown', function(e) {
+					if (toolbar.classList.contains('mobile-open') &&
+						!toolbar.contains(e.target) && e.target !== menuToggle) {
+						setMenuOpen(false);
+					}
+				});
+			}
+
+			function makeKeyEvent(type, key, code, keyCode, charCode) {
+				var ev = new KeyboardEvent(type, { key: key, code: code, bubbles: true, cancelable: true });
+				try {
+					Object.defineProperty(ev, 'keyCode', { get: function() { return keyCode; } });
+					Object.defineProperty(ev, 'which', { get: function() { return charCode || keyCode; } });
+					Object.defineProperty(ev, 'charCode', { get: function() { return charCode || 0; } });
+				} catch (err) {}
+				return ev;
+			}
+
+			function sendSynthKey(key, code, keyCode, charCode) {
+				var target = document.getElementById('canvas') || window;
+				target.dispatchEvent(makeKeyEvent('keydown', key, code, keyCode, 0));
+				if (charCode) {
+					target.dispatchEvent(makeKeyEvent('keypress', key, code, charCode, charCode));
+				}
+				target.dispatchEvent(makeKeyEvent('keyup', key, code, keyCode, 0));
+			}
+
+			if (kbBtn && kbInput) {
+				kbBtn.addEventListener('click', function(e) {
+					e.stopPropagation();
+					kbInput.value = '';
+					kbInput.focus();
+					showToast('Teclado móvil activado');
+				});
+
+				kbInput.addEventListener('keypress', function(e) { e.stopPropagation(); });
+				kbInput.addEventListener('keyup', function(e) { e.stopPropagation(); });
+
+				kbInput.addEventListener('input', function() {
+					var text = kbInput.value;
+					if (!text) return;
+					for (var i = 0; i < text.length; i++) {
+						var ch = text.charAt(i);
+						var cp = ch.charCodeAt(0);
+						var upper = ch.toUpperCase();
+						var code = /^[A-Z]$/.test(upper) ? ('Key' + upper) : (/^[0-9]$/.test(ch) ? ('Digit' + ch) : '');
+						sendSynthKey(ch, code, upper.charCodeAt(0), cp);
+					}
+					kbInput.value = '';
+				});
+
+				kbInput.addEventListener('keydown', function(e) {
+					e.stopPropagation();
+					if (e.key === 'Backspace') {
+						e.preventDefault();
+						sendSynthKey('Backspace', 'Backspace', 8, 0);
+					} else if (e.key === 'Enter') {
+						e.preventDefault();
+						sendSynthKey('Enter', 'Enter', 13, 13);
+						kbInput.blur();
+						var c = document.getElementById('canvas');
+						if (c) c.focus();
+					} else if (e.key === 'Escape') {
+						e.preventDefault();
+						sendSynthKey('Escape', 'Escape', 27, 0);
+						kbInput.blur();
+					}
+				});
+			}
+		})();
+
 	</script>
 	<script src="shaders/nightmare2x.js?v=2"></script>
 	<script type='text/javascript' src="file-manager.js?v=tristram-112-v26"></script>
-	<script src="assets/retro-nav/retro-nav.js?v=retro-hub-v9"></script>
-	<script src="assets/mobile-controls/virtual-gamepad.js?v=gb-v8"></script>
+	<script src="assets/retro-nav/retro-nav.js?v=retro-hub-v10"></script>
 	<script async type="text/javascript" src="devilutionx.js?v=nightmare-hd-29"></script>
 </body>
 

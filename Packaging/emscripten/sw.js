@@ -3,7 +3,7 @@
  * Enables PWA installability on mobile/desktop and ultra-fast UI caching.
  */
 
-const CACHE_NAME = 'retrohub-v9-cache';
+const CACHE_NAME = 'retrohub-v10-cache';
 
 const CORE_ASSETS = [
     './manifest.json',
@@ -14,10 +14,10 @@ const CORE_ASSETS = [
     './assets/icons/apple-touch-icon.png',
     './assets/icons/favicon.png',
     './assets/icons/retrohub.svg',
-    './assets/retro-nav/retro-nav.css?v=retro-hub-v9',
-    './assets/retro-nav/retro-nav.js?v=retro-hub-v9',
-    './assets/mobile-controls/virtual-gamepad.css?v=gb-v8',
-    './assets/mobile-controls/virtual-gamepad.js?v=gb-v8',
+    './assets/retro-nav/retro-nav.css?v=retro-hub-v10',
+    './assets/retro-nav/retro-nav.js?v=retro-hub-v10',
+    './assets/mobile-controls/virtual-gamepad.css?v=gb-v9',
+    './assets/mobile-controls/virtual-gamepad.js?v=gb-v9',
     './assets/retro-pocket/retro-pocket.css?v=rp-v2',
     './assets/retro-pocket/retro-saves.js?v=rp-v1'
 ];

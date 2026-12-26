@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### 📱 Soporte Nativo de Diablo en Navegador Móvil y PWA con Controles Táctiles de DevilutionX (2026-12-26)
+
+#### Acceso Directo Móvil y Controles Táctiles Nativos
+- **Eliminación del Redirect Forzado (`Packaging/emscripten/index.html`)**: Se removió la redirección automática de dispositivos móviles hacia `gens/index.html` y el bloqueo del modal de MPQ faltante (`showMissingMpqModal`) para que los usuarios de celular y tablet puedan abrir Diablo directamente, descargar `spawn.mpq` o cargar sus propios `.mpq`.
+- **Controles Táctiles Nativos sin Interferencias (`Packaging/emscripten/assets/mobile-controls/virtual-gamepad.js`, `retro-nav.js`, `index.html`)**: Se desactivó la inyección del mando virtual genérico de 8/16 bits en la página de Diablo (`isDiabloPage()`), dejando actuar exclusivamente el mando táctil nativo SDL de DevilutionX (palanca analógica, botones de acción/hechizo, accesos de pociones y menú superior derecho `CHAR/QUESTS/INV/MAP`) junto al toque directo en el mundo (`#8872`). El mando virtual genérico se mantiene intacto para NES, SNES, Genesis y el resto de emuladores.
+- **Ergonomía Táctil y Barra Móvil Compacta (`Packaging/emscripten/index.html`)**:
+  - Se añadió `touch-action: none`, `overscroll-behavior: none`, `100dvh` y `viewport-fit=cover` para evitar zoom, scroll o *pull-to-refresh* accidentales durante el juego táctil.
+  - En pantallas táctiles o menores a 900px, la barra superior se colapsa en un botón compacto **`⚙️ Menú`** centrado arriba (dejando totalmente despejados los botones nativos de DevilutionX en la esquina superior derecha) y oculta los accesos rápidos de escritorio ya disponibles en RetroHub.
+  - Se incorporó un botón **`⌨️ Teclado`** con puente de entrada (`#mobileSoftKeyboardInput`) que reenvía caracteres, `Backspace` y `Enter` a Emscripten SDL2 para escribir el nombre del héroe o mensajes desde teclados virtuales Android/iOS.
+- **Catálogo Móvil RetroHub y Caché PWA (`Packaging/emscripten/assets/retro-nav/retro-nav.js`, `Packaging/emscripten/sw.js`)**: Se agregó **Diablo I: Nightmare Edition** (`📱 TÁCTIL NATIVO`) al catálogo móvil de RetroHub y se actualizó el Service Worker a `retrohub-v10-cache` (`retro-hub-v10`, `gb-v9`).
+
+---
+
 ### 🛒 Tiendas Visuales estilo Diablo II, Retrato del Gólem, Toque Directo Móvil y Mejoras Comunitarias (2026-12-24)
 
 #### Tiendas Visuales estilo Diablo II (`#8434` + correcciones posteriores)

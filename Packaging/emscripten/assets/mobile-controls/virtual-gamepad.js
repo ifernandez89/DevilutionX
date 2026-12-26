@@ -363,11 +363,17 @@
             document.body.classList.add('is-mobile-device');
         }
 
+        // Diablo (DevilutionX) has its own native SDL virtual gamepad and direct world touch (#8872).
+        // Do not overlay the generic 8/16-bit console gamepad on top of Diablo.
+        if (isDiabloPage()) {
+            return;
+        }
+
         if (!document.getElementById('virtual-gamepad-css')) {
             const link = document.createElement('link');
             link.id = 'virtual-gamepad-css';
             link.rel = 'stylesheet';
-            link.href = `${BASE_PATH}assets/mobile-controls/virtual-gamepad.css?v=gb-v8`;
+            link.href = `${BASE_PATH}assets/mobile-controls/virtual-gamepad.css?v=gb-v9`;
             document.head.appendChild(link);
         }
 

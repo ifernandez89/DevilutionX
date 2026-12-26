@@ -69,15 +69,38 @@
 
 	if (fileInput) {
 		fileInput.addEventListener('change', (e) => {
-			handleFiles(e.target.files);
+			const selected = Array.from(e.target.files || []);
+			fileInput.value = '';
+			handleFiles(selected);
 		});
 	}
 
 	// Make handleFiles globally accessible for window-level drag & drop
 	window.handleDevilutionFiles = handleFiles;
 
-	// Handle file upload (MPQ data and .sv/.hsv/.ini save files)
-	function handleFiles(files) {
+	// Clean Android/iOS mangled filenames (e.g. "single_0.hsv.bin", "stash.hsv.txt", "stash.hsv (1)")
+	function normalizeUploadName(rawName) {
+		let name = String(rawName || '').trim().toLowerCase();
+		name = name.replace(/\s*\(\d+\)\s*$/, '');
+		name = name.replace(/\.(mpq|sv|hsv|dsv|ini)\.(bin|txt|dat|octet-stream|download)$/i, '.$1');
+		name = name.replace(/\s*\(\d+\)(\.(?:mpq|sv|hsv|dsv|ini))$/i, '$1');
+		return name;
+	}
+
+	function isSupportedName(lowerName) {
+		return lowerName.endsWith('.mpq') || lowerName.endsWith('.sv') || lowerName.endsWith('.hsv') || lowerName.endsWith('.dsv') || lowerName.endsWith('.ini');
+	}
+
+	function isMobileOrStandalone() {
+		const ua = (navigator.userAgent || '').toLowerCase();
+		return /android|iphone|ipad|ipod|mobile/i.test(ua) ||
+			(window.matchMedia && (window.matchMedia('(pointer: coarse)').matches ||
+				window.matchMedia('(display-mode: standalone)').matches ||
+				window.matchMedia('(display-mode: fullscreen)').matches));
+	}
+
+	// Handle file upload (MPQ data and .sv/.hsv/.ini save files) sequentially to avoid mobile RAM spikes
+	async function handleFiles(files) {
 		if (!files || files.length === 0) return;
 
 		// Wait for Module and FS to be ready
@@ -86,13 +109,21 @@
 			return;
 		}
 
-		const validFiles = Array.from(files).filter(f => {
-			const name = f.name.toLowerCase();
-			return name.endsWith('.mpq') || name.endsWith('.sv') || name.endsWith('.hsv') || name.endsWith('.dsv') || name.endsWith('.ini');
-		});
+		const allSelected = Array.from(files);
+		const validEntries = [];
+		const skippedNames = [];
 
-		if (validFiles.length === 0) {
-			alert('Por favor selecciona archivos válidos (.mpq, .sv, .hsv, .dsv, .ini).');
+		for (const f of allSelected) {
+			const cleanName = normalizeUploadName(f.name);
+			if (isSupportedName(cleanName)) {
+				validEntries.push({ file: f, cleanName });
+			} else {
+				skippedNames.push(f.name);
+			}
+		}
+
+		if (validEntries.length === 0) {
+			alert('No se reconocieron archivos compatibles (.mpq, .sv, .hsv, .dsv, .ini).\n\nSeleccionados: ' + skippedNames.join(', '));
 			return;
 		}
 
@@ -109,15 +140,18 @@
 
 		// Track occupied files in lowercase
 		const occupiedFiles = new Set(existingFiles.map(f => f.toLowerCase()));
+		const allPresentLower = new Set([
+			...existingFiles.map(f => f.toLowerCase()),
+			...validEntries.map(v => v.cleanName)
+		]);
 
-		// Check if retail diabdat.mpq is present or being uploaded in this batch
-		const hasDiabdat = existingFiles.some(f => f.toLowerCase() === 'diabdat.mpq') ||
-		                   validFiles.some(f => f.name.toLowerCase() === 'diabdat.mpq');
-		const hasHellfireMpq = existingFiles.some(f => f.toLowerCase() === 'hellfire.mpq') ||
-		                       validFiles.some(f => f.name.toLowerCase() === 'hellfire.mpq');
-		const hasHsvFiles = validFiles.some(f => f.name.toLowerCase().endsWith('.hsv'));
-		const hasRetailSaves = validFiles.some(f => {
-			const n = f.name.toLowerCase();
+		// Check retail & full 4-file Hellfire MPQ set
+		const hasDiabdat = allPresentLower.has('diabdat.mpq');
+		const requiredHellfire = ['hellfire.mpq', 'hfmonk.mpq', 'hfmusic.mpq', 'hfvoice.mpq'];
+		const missingHellfireMpqs = requiredHellfire.filter(m => !allPresentLower.has(m));
+		const hasHsvFiles = validEntries.some(v => v.cleanName.endsWith('.hsv'));
+		const hasRetailSaves = validEntries.some(v => {
+			const n = v.cleanName;
 			return (n.startsWith('single_') || n.startsWith('multi_')) && (n.endsWith('.sv') || n.endsWith('.hsv') || n.endsWith('.dsv'));
 		});
 
@@ -135,214 +169,212 @@
 				iniText = setIniKey(iniText, 'Mods', 'Hellfire', '1');
 				iniText = setIniKey(iniText, 'Mods', 'clock', '1');
 				FS.writeFile(iniPath, iniText);
-				try { FS.writeFile('/diablo.ini', iniText); } catch (e) {}
+				try { FS.unlink('/diablo.ini'); } catch (e) {}
 				console.log('[File Manager] Auto-configurado diablo.ini a modo Hellfire por carga de archivo .hsv');
 			} catch (err) {
 				console.warn('[File Manager] No se pudo auto-configurar diablo.ini a Hellfire:', err);
 			}
 		}
 
+		// DevilutionX scans save slots 0..9 (MAX_CHARACTERS = 10)
 		function getNextFreeSlot(prefix, ext) {
-			for (let i = 0; i < 99; i++) {
+			for (let i = 0; i < 10; i++) {
 				const candidate = (prefix + i + '.' + ext).toLowerCase();
 				if (!occupiedFiles.has(candidate)) {
 					occupiedFiles.add(candidate);
 					return i;
 				}
 			}
-			return 98;
+			return 0;
 		}
 
-		let processed = 0;
-		let errors = [];
-		let installedSummaries = [];
+		const errors = [];
+		const installedSummaries = [];
+		const mobileMode = isMobileOrStandalone();
 
-		function checkFinishSync() {
-			if (typeof showToast === 'function') {
-				showToast('Guardando ' + validFiles.length + ' archivo(s) en IndexedDB...');
-			}
-			window.syncInProgress = true;
-			// Persist atomic sync to IndexedDB
-			FS.syncfs(false, function(err) {
-				window.syncInProgress = false;
-				if (err) {
-					console.error('[File Manager] Error sincronizando a IndexedDB:', err);
-					alert('Error guardando archivos en el almacenamiento del navegador.');
-				} else {
-					let warnings = [];
-					if (hasHsvFiles && !hasHellfireMpq) {
-						warnings.push('⚠️ AVISO HELLFIRE: Has subido partidas Hellfire (.hsv), pero no se detectaron los archivos de Hellfire (hellfire.mpq, hfmonk.mpq, etc.). Recuerda subirlos para que el juego pueda cargar tus personajes de Hellfire.');
-					}
-					if (hasRetailSaves && !hasDiabdat) {
-						warnings.push('⚠️ AVISO PARTIDA PC: Has subido partidas de la versión comercial de PC (single_*). Sin DIABDAT.MPQ en el navegador, el juego corre en modo Demo/Shareware y podría no desencriptar los personajes de PC.');
-					}
-
-					let msg = '';
-					if (errors.length > 0) {
-						msg = 'Se cargaron ' + (validFiles.length - errors.length) + ' archivo(s). Hubo errores con: ' + errors.join(', ');
-					} else {
-						msg = '¡' + validFiles.length + ' archivo(s) instalados y normalizados con éxito!\n\n' +
-						      installedSummaries.map(s => '• ' + s).join('\n');
-					}
-					if (warnings.length > 0) {
-						msg += '\n\n' + warnings.join('\n\n');
-					}
-					msg += '\n\nRecargando el juego...';
-					alert(msg);
-					setTimeout(() => location.reload(), 300);
-				}
-			});
+		if (typeof showToast === 'function') {
+			showToast('Procesando ' + validEntries.length + ' archivo(s)...');
 		}
 
-		validFiles.forEach(file => {
-			const reader = new FileReader();
-			reader.onload = function(e) {
-				try {
-					const data = new Uint8Array(e.target.result);
-					const lowerName = file.name.toLowerCase();
-					let destFilename = lowerName;
+		for (const entry of validEntries) {
+			const file = entry.file;
+			const lowerName = entry.cleanName;
+			try {
+				const buf = await file.arrayBuffer();
+				const data = new Uint8Array(buf);
+				let destFilename = lowerName;
 
-					if (lowerName.endsWith('.mpq')) {
-						destFilename = lowerName; // Strictly lowercase for Unix/Emscripten case sensitivity
-					} else if (lowerName.endsWith('.ini')) {
-						destFilename = 'diablo.ini';
-					} else if (lowerName.startsWith('stash')) {
-						// Stash / Alijo Compartido (.sv, .hsv, .dsv)
-						const isHellfire = lowerName.endsWith('.hsv');
-						destFilename = isHellfire ? 'stash.hsv' : 'stash.sv';
-						const modeName = isHellfire ? 'Hellfire' : 'Diablo Clásico';
+				if (lowerName.endsWith('.mpq')) {
+					destFilename = lowerName; // Strictly lowercase for Unix/Emscripten case sensitivity
+				} else if (lowerName.endsWith('.ini')) {
+					destFilename = 'diablo.ini';
+				} else if (lowerName.includes('stash')) {
+					// Stash / Alijo Compartido (.sv, .hsv, .dsv)
+					const isHellfire = lowerName.endsWith('.hsv');
+					destFilename = isHellfire ? 'stash.hsv' : 'stash.sv';
+					const modeName = isHellfire ? 'Hellfire' : 'Diablo Clásico';
 
-						if (occupiedFiles.has(destFilename)) {
-							const confirmOverwrite = confirm(
-								`Ya existe un Alijo Compartido (${destFilename}) de ${modeName}.\n\n` +
-								`¿Deseas SOBRESCRIBIR tu alijo con el archivo que estás subiendo (${file.name})?\n\n` +
-								`• Pulsa ACEPTAR para sobrescribir el alijo.\n` +
-								`• Pulsa CANCELAR para omitir este archivo.`
-							);
-							if (!confirmOverwrite) {
-								console.log('[File Manager] Carga de alijo omitida por el usuario:', file.name);
-								processed++;
-								if (processed === validFiles.length) {
-									checkFinishSync();
-								}
-								return;
-							}
+					if (occupiedFiles.has(destFilename) && !mobileMode) {
+						const confirmOverwrite = confirm(
+							`Ya existe un Alijo Compartido (${destFilename}) de ${modeName}.\n\n` +
+							`¿Deseas SOBRESCRIBIR tu alijo con el archivo que estás subiendo (${file.name})?\n\n` +
+							`• Pulsa ACEPTAR para sobrescribir el alijo.\n` +
+							`• Pulsa CANCELAR para omitir este archivo.`
+						);
+						if (!confirmOverwrite) {
+							console.log('[File Manager] Carga de alijo omitida por el usuario:', file.name);
+							continue;
 						}
-						occupiedFiles.add(destFilename);
-					} else {
-						// Save game file (.sv, .hsv, .dsv) for heroes
-						let ext = 'sv';
-						if (lowerName.endsWith('.hsv')) {
-							ext = 'hsv';
-						} // .dsv and .sv both normalize to .sv
+					}
+					occupiedFiles.add(destFilename);
+				} else {
+					// Save game file (.sv, .hsv, .dsv) for heroes
+					let ext = 'sv';
+					if (lowerName.endsWith('.hsv')) {
+						ext = 'hsv';
+					}
 
-						// Determine prefix
-						let prefix = 'single_';
-						if (lowerName.startsWith('multi_')) prefix = 'multi_';
-						else if (lowerName.startsWith('share_')) prefix = 'share_';
-						else if (lowerName.startsWith('spawn_')) prefix = 'spawn_';
-						else if (!hasDiabdat && !lowerName.startsWith('single_')) prefix = 'spawn_';
+					// Determine prefix
+					let prefix = 'single_';
+					if (lowerName.startsWith('multi_')) prefix = 'multi_';
+					else if (lowerName.startsWith('share_')) prefix = 'share_';
+					else if (lowerName.startsWith('spawn_')) prefix = 'spawn_';
+					else if (!hasDiabdat && !lowerName.startsWith('single_')) prefix = 'spawn_';
 
-						// Match slot number: e.g. single_0.sv, single_1 (1).sv, etc.
-						const standardMatch = lowerName.match(/^(?:single|spawn|multi|share)_(\d+)\.(?:sv|hsv|dsv)$/);
-						const copyMatch = lowerName.match(/^(?:single|spawn|multi|share)_(\d+)\s*\(\d+\)\.(?:sv|hsv|dsv)$/);
+					const standardMatch = lowerName.match(/^(?:single|spawn|multi|share)_(\d+)\.(?:sv|hsv|dsv)$/);
+					let chosenSlot = null;
 
-						let chosenSlot = null;
-
-						if (standardMatch) {
-							const requestedSlot = parseInt(standardMatch[1], 10);
+					if (standardMatch) {
+						const requestedSlot = parseInt(standardMatch[1], 10);
+						if (requestedSlot >= 0 && requestedSlot < 10) {
 							const candidate = (prefix + requestedSlot + '.' + ext).toLowerCase();
-
-							if (occupiedFiles.has(candidate)) {
+							if (occupiedFiles.has(candidate) && !mobileMode) {
 								const confirmOverwrite = confirm(
 									`Ya existe una partida guardada en la casilla ${requestedSlot} (${prefix}${requestedSlot}.${ext}).\n\n` +
 									`• Pulsa ACEPTAR para SOBRESCRIBIR la casilla ${requestedSlot}.\n` +
 									`• Pulsa CANCELAR para GUARDARLA EN UNA CASILLA LIBRE sin perder tu partida actual.`
 								);
-								if (confirmOverwrite) {
-									chosenSlot = requestedSlot;
-								} else {
-									chosenSlot = getNextFreeSlot(prefix, ext);
-								}
+								chosenSlot = confirmOverwrite ? requestedSlot : getNextFreeSlot(prefix, ext);
 							} else {
 								chosenSlot = requestedSlot;
 								occupiedFiles.add(candidate);
 							}
-						} else if (copyMatch) {
-							// Downloaded duplicate copy like "single_0 (1).sv": auto-assign to free slot
-							chosenSlot = getNextFreeSlot(prefix, ext);
 						} else {
-							// Arbitrary name (e.g. "guerrero.sv", "save.dsv"): auto-assign to free slot
 							chosenSlot = getNextFreeSlot(prefix, ext);
 						}
-
-						destFilename = `${prefix}${chosenSlot}.${ext}`;
+					} else {
+						chosenSlot = getNextFreeSlot(prefix, ext);
 					}
 
-					const destPath = '/libsdl/diasurgical/devilution/' + destFilename;
+					destFilename = `${prefix}${chosenSlot}.${ext}`;
+				}
 
-					// Remove any conflicting uppercase or mixed-case variant from IDBFS directory
+				const destPath = '/libsdl/diasurgical/devilution/' + destFilename;
+
+				// Remove any conflicting uppercase or mixed-case variant from IDBFS directory
+				try {
+					const currentFiles = FS.readdir('/libsdl/diasurgical/devilution');
+					currentFiles.forEach(f => {
+						if (f.toLowerCase() === destFilename.toLowerCase() && f !== destFilename) {
+							try { FS.unlink('/libsdl/diasurgical/devilution/' + f); } catch (err) {}
+						}
+					});
+				} catch (err) {}
+
+				// Write normalized file to IDBFS persistent directory
+				FS.writeFile(destPath, data);
+
+				// Mirror to virtual RAM root
+				try { FS.writeFile('/' + destFilename, data); } catch (err) {}
+				if (lowerName === 'diabdat.mpq') {
+					try { FS.writeFile('/DIABDAT.MPQ', data); } catch (err) {}
+				}
+
+				// Stash compatibility: mirror between retail and spawn variants
+				if (destFilename === 'stash.sv') {
 					try {
-						const currentFiles = FS.readdir('/libsdl/diasurgical/devilution');
-						currentFiles.forEach(f => {
-							if (f.toLowerCase() === destFilename.toLowerCase() && f !== destFilename) {
-								try { FS.unlink('/libsdl/diasurgical/devilution/' + f); } catch (err) {}
-							}
-						});
-					} catch (err) {}
-
-					// Write normalized file to IDBFS persistent directory
-					FS.writeFile(destPath, data);
-
-					// Mirror to virtual RAM root
-					try { FS.writeFile('/' + destFilename, data); } catch (err) {}
-					if (lowerName === 'diabdat.mpq') {
-						try { FS.writeFile('/DIABDAT.MPQ', data); } catch (err) {}
-					}
-
-					// Stash compatibility: mirror between retail and spawn variants
-					if (destFilename === 'stash.sv') {
-						try {
-							FS.writeFile('/libsdl/diasurgical/devilution/stash_spawn.sv', data);
-							try { FS.writeFile('/stash_spawn.sv', data); } catch (e) {}
-							console.log('[File Manager] Alijo espejeado para modo spawn: stash_spawn.sv');
-						} catch (e) {}
-					} else if (destFilename === 'stash.hsv') {
-						try {
-							FS.writeFile('/libsdl/diasurgical/devilution/stash_spawn.hsv', data);
-							try { FS.writeFile('/stash_spawn.hsv', data); } catch (e) {}
-							console.log('[File Manager] Alijo espejeado para modo spawn: stash_spawn.hsv');
-						} catch (e) {}
-					}
-
-					// If running in spawn mode, also mirror single_ to spawn_ as an extra compatibility fallback
-					if (!hasDiabdat && destFilename.startsWith('single_')) {
-						const spawnFilename = 'spawn_' + destFilename.substring('single_'.length);
-						try {
-							FS.writeFile('/libsdl/diasurgical/devilution/' + spawnFilename, data);
-							try { FS.writeFile('/' + spawnFilename, data); } catch (e) {}
-							console.log('[File Manager] Clonado de compatibilidad para modo spawn:', spawnFilename);
-						} catch (e) {}
-					}
-
-					// Clear deleted spawn flag if user uploaded a new spawn.mpq
-					if (lowerName === 'spawn.mpq') {
-						try { localStorage.removeItem('devilutionx_deleted_spawn'); } catch (err) {}
-					}
-
-					installedSummaries.push(file.name + (file.name !== destFilename ? ' ➔ ' + destFilename : ''));
-					console.log('[File Manager] Instalado con éxito:', destFilename, '(' + formatBytes(file.size) + ')');
-				} catch (err) {
-					console.error('[File Manager] Error al escribir ' + file.name + ':', err);
-					errors.push(file.name);
+						FS.writeFile('/libsdl/diasurgical/devilution/stash_spawn.sv', data);
+						try { FS.writeFile('/stash_spawn.sv', data); } catch (e) {}
+					} catch (e) {}
+				} else if (destFilename === 'stash.hsv') {
+					try {
+						FS.writeFile('/libsdl/diasurgical/devilution/stash_spawn.hsv', data);
+						try { FS.writeFile('/stash_spawn.hsv', data); } catch (e) {}
+					} catch (e) {}
 				}
 
-				processed++;
-				if (processed === validFiles.length) {
-					checkFinishSync();
+				// If a PC multiplayer save (multi_X.hsv/.sv) is uploaded on web (where MP is disabled),
+				// also install a playable Single Player copy so the hero appears in Single Player.
+				if (destFilename.startsWith('multi_')) {
+					const spExt = destFilename.endsWith('.hsv') ? 'hsv' : 'sv';
+					const spSlot = getNextFreeSlot('single_', spExt);
+					const spFilename = `single_${spSlot}.${spExt}`;
+					try {
+						FS.writeFile('/libsdl/diasurgical/devilution/' + spFilename, data);
+						try { FS.writeFile('/' + spFilename, data); } catch (e) {}
+						installedSummaries.push(`${file.name} ➔ ${spFilename} (copia Un Jugador)`);
+					} catch (e) {}
 				}
-			};
-			reader.readAsArrayBuffer(file);
+
+				// If running in spawn mode, also mirror single_ to spawn_ as an extra compatibility fallback
+				if (!hasDiabdat && destFilename.startsWith('single_')) {
+					const spawnFilename = 'spawn_' + destFilename.substring('single_'.length);
+					try {
+						FS.writeFile('/libsdl/diasurgical/devilution/' + spawnFilename, data);
+						try { FS.writeFile('/' + spawnFilename, data); } catch (e) {}
+					} catch (e) {}
+				}
+
+				// Clear deleted spawn flag if user uploaded a new spawn.mpq
+				if (lowerName === 'spawn.mpq') {
+					try { localStorage.removeItem('devilutionx_deleted_spawn'); } catch (err) {}
+				}
+
+				installedSummaries.push(file.name + (file.name !== destFilename ? ' ➔ ' + destFilename : ''));
+				console.log('[File Manager] Instalado con éxito:', destFilename, '(' + formatBytes(file.size) + ')');
+			} catch (err) {
+				console.error('[File Manager] Error al escribir ' + file.name + ':', err);
+				errors.push(file.name);
+			}
+		}
+
+		// Persist atomic sync to IndexedDB before reloading
+		if (typeof showToast === 'function') {
+			showToast('Guardando ' + validEntries.length + ' archivo(s) en IndexedDB...');
+		}
+		window.syncInProgress = true;
+		FS.syncfs(false, function(err) {
+			window.syncInProgress = false;
+			refreshFileList();
+			if (err) {
+				console.error('[File Manager] Error sincronizando a IndexedDB:', err);
+				alert('Error guardando archivos en el almacenamiento del navegador: ' + err);
+				return;
+			}
+			const warnings = [];
+			if (hasHsvFiles && missingHellfireMpqs.length > 0) {
+				warnings.push('⚠️ AVISO HELLFIRE: Para que DevilutionX cargue personajes y alijo .hsv necesitas los 4 archivos de Hellfire. Faltan: ' + missingHellfireMpqs.join(', ') + '.');
+			}
+			if (hasRetailSaves && !hasDiabdat) {
+				warnings.push('⚠️ AVISO PARTIDA PC: Sin DIABDAT.MPQ en el navegador, el juego corre en modo Demo/Shareware y no puede leer partidas comerciales.');
+			}
+			if (skippedNames.length > 0) {
+				warnings.push('ℹ️ Archivos omitidos por extensión no compatible: ' + skippedNames.join(', '));
+			}
+
+			let msg = '';
+			if (errors.length > 0) {
+				msg = 'Se cargaron ' + (validEntries.length - errors.length) + ' archivo(s). Hubo errores con: ' + errors.join(', ');
+			} else {
+				msg = '¡' + validEntries.length + ' archivo(s) instalados y guardados con éxito!\n\n' +
+				      installedSummaries.map(s => '• ' + s).join('\n');
+			}
+			if (warnings.length > 0) {
+				msg += '\n\n' + warnings.join('\n\n');
+			}
+			msg += '\n\nRecargando el juego...';
+			alert(msg);
+			setTimeout(() => location.reload(), 500);
 		});
 	}
 

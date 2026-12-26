@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### 🧹 Pantalla Limpia Móvil en Partida, Optimización de Rendimiento/Audio y Fix de Carga `.hsv` (2026-12-26)
+
+#### Pantalla 100% Limpia en Partida Móvil y PWA
+- **Ocultado Automático en Partida (`Packaging/emscripten/shaders/nightmare2x.js`, `index.html`)**: En dispositivos móviles, al entrar a la partida (`body.mobile-in-game`) se ocultan automáticamente `#retro-nav-slot` (RetroHub + Cafecito), `#mobileMenuToggleBtn` (`⚙️ Menú`) y `#topToolbar`, dejando únicamente el juego y los controles táctiles nativos de DevilutionX. Al volver al menú principal reaparecen para gestionar archivos o usar el teclado táctil.
+- **PWA Instalada sin Barra RetroHub**: En modo `display-mode: fullscreen` / `standalone`, `#retro-nav-slot` permanece oculto también en los menús para una experiencia dedicada de Diablo.
+
+#### Optimización de CPU y Recuperación de Audio en Navegador Móvil
+- **Cero Sobrecarga de Efectos en Móvil (`Packaging/emscripten/shaders/nightmare2x.js`, `index.html`)**: En modo táctil móvil / `virtualPad` se omiten las subidas de texturas WebGPU descartadas y se desactiva la lluvia 2D en `#rain-canvas` (que ahora además duerme con `setTimeout` en reposo en lugar de limpiar el canvas a 60 Hz), liberando CPU del hilo principal para WebAssembly y WebAudio.
+- **Auto-Reanudación de WebAudio (`Packaging/emscripten/index.html`)**: Wrapper ligero sobre `AudioContext` / `webkitAudioContext` que reanuda automáticamente el audio si el navegador móvil lo suspende o interrumpe tras toques, cortes o cambios de pestaña, y eliminación de referencias sin uso en el hook `texSubImage2D`.
+
+#### Corrección de Carga de Partidas y Alijo `.hsv` en Celular
+- **Selector Sin Bloqueos Android/iOS (`Packaging/emscripten/index.html`, `file-manager.js`)**: Se quitó el atributo `accept="..."` restrictivo de `#fileInput` (que en Android bloqueaba extensiones `.hsv`/`.sv`), se limpia `fileInput.value` tras cada carga y se normalizan nombres alterados por Android/navegadores (`.hsv.bin`, `.hsv.txt`, `(1)`).
+- **Carga Secuencial, Slots `0..9` y Compatibilidad Hellfire (`Packaging/emscripten/file-manager.js`)**:
+  - Procesamiento secuencial (`await file.arrayBuffer()`) para evitar picos de RAM al subir MPQs + partidas en el celular.
+  - Búsqueda de casillas libres limitada a `0..9` (`MAX_CHARACTERS = 10`, el rango real que lee DevilutionX), sobrescritura directa en móvil/PWA para evitar que `confirm()` descarte `stash.hsv`, copia automática de `multi_*.hsv`/`.sv` a una casilla `single_*` jugable en Un Jugador y verificación de los **4 MPQs requeridos de Hellfire** (`hellfire.mpq`, `hfmonk.mpq`, `hfmusic.mpq`, `hfvoice.mpq`).
+- **Actualización de Caché PWA (`Packaging/emscripten/sw.js`)**: Caché elevada a `diablo-retrohub-v12-cache` (`nightmare2x.js?v=3`, `file-manager.js?v=tristram-112-v27`).
+
+---
+
 ### 📲 PWA Instalable Dedicada de Diablo I — Nightmare Edition para Móvil y Offline (2026-12-26)
 
 #### Manifiesto e Iconos Dedicados de Diablo

@@ -3,8 +3,25 @@
     const output = document.getElementById('webgpuNeuralCanvas');
     const button = document.getElementById('remasterToggleBtn');
     const rain = document.getElementById('rain-canvas');
-    let gpu, pending, layoutKey, shown;
+    let gpu, pending, layoutKey, shown, inVirtualPad = false, inGameTimer = null;
     window.nightmareWeather = false;
+
+    const isMobileTouch = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || '') ||
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
+    function markInGame() {
+        if (!document.body.classList.contains('mobile-in-game')) {
+            document.body.classList.add('mobile-in-game');
+            const toolbar = document.getElementById('topToolbar');
+            const toggle = document.getElementById('mobileMenuToggleBtn');
+            if (toolbar) toolbar.classList.remove('mobile-open');
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        }
+        clearTimeout(inGameTimer);
+        inGameTimer = setTimeout(() => {
+            document.body.classList.remove('mobile-in-game');
+        }, 700);
+    }
 
     function status(active) {
         const label = !window.currentWebGPURenderMode ? 'Original' : active ? 'HD 2x' : 'Ambiente';
@@ -30,8 +47,12 @@
     status(false);
 
     window.nightmareWorld = (ptr, pitch, w, h, bottom, biome, panels, lights) => {
+        markInGame();
         pending = null;
-        if (!window.currentWebGPURenderMode || panels || document.hidden) return;
+        if (!window.currentWebGPURenderMode || panels || document.hidden || inVirtualPad || isMobileTouch) {
+            window.nightmareWeather = false;
+            return;
+        }
         const key = [w, h, bottom, innerWidth, innerHeight].join('/');
         if (layoutKey !== key) {
             layoutKey = key;
@@ -54,10 +75,15 @@
     };
 
     window.nightmarePresent = (ptr, pitch, palette, virtualPad, w, h) => {
+        inVirtualPad = !!virtualPad;
         const scene = pending;
         pending = null;
+        if (inVirtualPad || isMobileTouch) {
+            window.nightmareWeather = false;
+            return status(false);
+        }
         window.nightmareWeather = !!scene?.town;
-        if (!gpu || !scene?.ready || virtualPad || (w && (w !== scene.w || h !== scene.h))) return status(false);
+        if (!gpu || !scene?.ready || (w && (w !== scene.w || h !== scene.h))) return status(false);
         try {
             gpu.present(ptr, pitch, palette);
             status(true);

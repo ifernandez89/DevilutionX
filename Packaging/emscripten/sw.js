@@ -3,15 +3,15 @@
  * Enables dedicated Diablo mobile PWA installability, fast startup, and offline gameplay.
  */
 
-const CACHE_NAME = 'diablo-retrohub-v11-cache';
+const CACHE_NAME = 'diablo-retrohub-v12-cache';
 
 const CORE_ASSETS = [
     './',
     './index.html',
     './diablo-manifest.json',
     './manifest.json',
-    './file-manager.js?v=tristram-112-v26',
-    './shaders/nightmare2x.js?v=2',
+    './file-manager.js?v=tristram-112-v27',
+    './shaders/nightmare2x.js?v=3',
     './shaders/nightmare2x.wgsl?v=2',
     './devilutionx.js?v=nightmare-hd-29',
     './devilutionx.wasm?v=nightmare-hd-29',

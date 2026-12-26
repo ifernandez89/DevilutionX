@@ -910,6 +910,20 @@
 				max-height: 75dvh;
 				touch-action: pan-y;
 			}
+
+			/* Hide RetroHub, Cafecito, and Menu pill during active mobile gameplay */
+			body.mobile-in-game #retro-nav-slot,
+			body.mobile-in-game #mobileMenuToggleBtn,
+			body.mobile-in-game #topToolbar {
+				display: none !important;
+			}
+		}
+
+		/* Standalone installed Diablo PWA: hide RetroHub/Cafecito chrome completely */
+		@media (display-mode: fullscreen), (display-mode: standalone) {
+			#retro-nav-slot {
+				display: none !important;
+			}
 		}
 
 		/* Diablo PWA Install Button & Guide Modal */
@@ -1160,7 +1174,7 @@
 					<p>o</p>
 					<p><button class="ui-btn" id="browseBtn" style="display:inline-flex;">Explorar Archivos...</button></p>
 				</div>
-				<input type="file" id="fileInput" accept=".mpq,.MPQ,.sv,.SV,.hsv,.HSV,.dsv,.DSV,.ini,.INI" multiple>
+				<input type="file" id="fileInput" multiple>
 			</div>
 
 			<!-- Hellfire Diagnostic Status Panel -->
@@ -1693,15 +1707,57 @@
 			}
 		});
 
+		// Mobile WebAudio Auto-Resume Guard (recovers audio if browser suspends/interrupts AudioContext)
+		(function initWebAudioRecovery() {
+			var trackedContexts = [];
+			function wrapAudioContext(CtorName) {
+				var Orig = window[CtorName];
+				if (typeof Orig !== 'function' || Orig.__diabloWrapped) return;
+				function WrappedAudioContext() {
+					var ctx = new (Function.prototype.bind.apply(Orig, [null].concat(Array.prototype.slice.call(arguments))))();
+					trackedContexts.push(ctx);
+					try {
+						ctx.addEventListener('statechange', function() {
+							if (!document.hidden && (ctx.state === 'suspended' || ctx.state === 'interrupted')) {
+								ctx.resume().catch(function() {});
+							}
+						});
+					} catch (e) {}
+					return ctx;
+				}
+				WrappedAudioContext.prototype = Orig.prototype;
+				WrappedAudioContext.__diabloWrapped = true;
+				window[CtorName] = WrappedAudioContext;
+			}
+			wrapAudioContext('AudioContext');
+			wrapAudioContext('webkitAudioContext');
+
+			function resumeAllAudio() {
+				for (var i = 0; i < trackedContexts.length; i++) {
+					var c = trackedContexts[i];
+					if (c && (c.state === 'suspended' || c.state === 'interrupted')) {
+						c.resume().catch(function() {});
+					}
+				}
+				if (window.Module && Module.SDL2 && Module.SDL2.audioContext) {
+					var sctx = Module.SDL2.audioContext;
+					if (sctx.state === 'suspended' || sctx.state === 'interrupted') {
+						sctx.resume().catch(function() {});
+					}
+				}
+			}
+			window.addEventListener('touchstart', resumeAllAudio, { passive: true });
+			window.addEventListener('pointerdown', resumeAllAudio, { passive: true });
+			document.addEventListener('visibilitychange', function() {
+				if (!document.hidden) setTimeout(resumeAllAudio, 120);
+			});
+		})();
+
 		// 100% Reliable In-Game Detector (Hooks SDL2 WebGL texture uploads)
-		window.latestGamePixels = null;
 		var oldTexSub = WebGLRenderingContext.prototype.texSubImage2D;
 		WebGLRenderingContext.prototype.texSubImage2D = function() {
 			if (window.DiagnosticSystem) {
 				window.DiagnosticSystem.recordFrame();
-			}
-			if (arguments.length >= 9 && arguments[8] && arguments[8].length >= 640 * 480 * 3) {
-				window.latestGamePixels = arguments[8];
 			}
 			return oldTexSub.apply(this, arguments);
 		};
@@ -1710,9 +1766,6 @@
 			WebGL2RenderingContext.prototype.texSubImage2D = function() {
 				if (window.DiagnosticSystem) {
 					window.DiagnosticSystem.recordFrame();
-				}
-				if (arguments.length >= 9 && arguments[8] && arguments[8].length >= 640 * 480 * 3) {
-					window.latestGamePixels = arguments[8];
 				}
 				return oldTexSub2.apply(this, arguments);
 			};
@@ -2100,13 +2153,18 @@
 			// When heavy load is detected, clamp active drop count to this fraction.
 			var _RAIN_THROTTLE_FACTOR = 0.45; // 45% of full pool (~111 drops vs 246)
 
+			var _weatherCleared = false;
 			function weatherLoop() {
 				if (!window.nightmareWeather || document.hidden) {
-					ctx.clearRect(0, 0, width, height);
-					if (lightning) lightning.style.opacity = 0;
-					requestAnimationFrame(weatherLoop);
+					if (!_weatherCleared) {
+						ctx.clearRect(0, 0, width, height);
+						if (lightning) lightning.style.opacity = 0;
+						_weatherCleared = true;
+					}
+					setTimeout(weatherLoop, 750);
 					return;
 				}
+				_weatherCleared = false;
 
 				// -- Frame budget check ----------------------------------------
 				// Use DiagnosticSystem's rolling average frame time (updated every
@@ -2584,8 +2642,8 @@
 		})();
 
 	</script>
-	<script src="shaders/nightmare2x.js?v=2"></script>
-	<script type='text/javascript' src="file-manager.js?v=tristram-112-v26"></script>
+	<script src="shaders/nightmare2x.js?v=3"></script>
+	<script type='text/javascript' src="file-manager.js?v=tristram-112-v27"></script>
 	<script src="assets/retro-nav/retro-nav.js?v=retro-hub-v10"></script>
 	<script async type="text/javascript" src="devilutionx.js?v=nightmare-hd-29"></script>
 </body>

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### 📲 PWA Instalable Dedicada de Diablo I — Nightmare Edition para Móvil y Offline (2026-12-26)
+
+#### Manifiesto e Iconos Dedicados de Diablo
+- **Manifiesto Independiente (`Packaging/emscripten/diablo-manifest.json`)**: Configurado específicamente para **Diablo I — Nightmare Edition** (`short_name: "Diablo"`, `id: "/DevilutionX/diablo"`, `start_url: "./index.html?source=pwa"`, `display: "fullscreen"`, `orientation: "landscape"`, `theme_color: "#1a0906"`, `background_color: "#000000"`), manteniendo intacto `manifest.json` para el resto de emuladores de RetroHub.
+- **Iconos Oficiales de Diablo para Android e iOS (`Packaging/emscripten/assets/icons/diablo-*.png`)**: Generados desde el arte oficial de DevilutionX (`icon_solid.png`): `diablo-icon-192.png`, `diablo-icon-512.png`, iconos *maskable* con zona segura (`diablo-icon-maskable-192.png`, `diablo-icon-maskable-512.png`) y `diablo-apple-touch-icon.png` (180×180) para iPhone/iPad.
+- **Publicación en GitHub Pages (`.github/workflows/deploy-pages.yml`)**: Se incluyó `diablo-manifest.json` en la copia de distribución a `dist/`.
+
+#### Caché Offline Real y Experiencia de Instalación en 1 Toque
+- **Versionado Determinista en WebAssembly (`Packaging/emscripten/index.html`)**: Se reemplazó `?v=Date.now()` en `Module.locateFile` por versión fija (`?v=nightmare-hd-29`) para que `devilutionx.wasm` y `devilutionx.data` sean cacheables por el Service Worker y arranquen sin conexión.
+- **Service Worker Offline (`Packaging/emscripten/sw.js` → `diablo-retrohub-v11-cache`)**: Precarga el shell de Diablo (`index.html`, `diablo-manifest.json`, iconos, `file-manager.js`, shaders `nightmare2x`, `devilutionx.js`, `devilutionx.wasm` y `devilutionx.data`), aplica estrategia *Cache-First* para binarios versionados y *Network-First* con respaldo offline (incluido `?source=pwa`) para navegaciones HTML.
+- **Botón `📲 Instalar App` y Guía Android/iOS (`Packaging/emscripten/index.html`)**: Captura `beforeinstallprompt` para instalación nativa en 1 toque en Android/Chrome/Edge, se oculta automáticamente cuando se ejecuta ya instalada (`fullscreen`/`standalone`) y ofrece un modal gótico con pasos exactos para Safari iOS o instalación manual.
+
+---
+
 ### 📱 Soporte Nativo de Diablo en Navegador Móvil y PWA con Controles Táctiles de DevilutionX (2026-12-26)
 
 #### Acceso Directo Móvil y Controles Táctiles Nativos

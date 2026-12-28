@@ -28,48 +28,56 @@
         android:textColor="@color/text_muted"
         android:textSize="11sp" />
 
-    <!-- Console Selector Tabs (Sega Genesis <-> Nintendo NES) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:orientation="horizontal">
-
         <Button
             android:id="@+id/btn_tab_genesis"
             android:layout_width="0dp"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
-            android:background="@color/sega_indigo"
-            android:text="🎮 GENESIS (0)"
+            android:padding="0dp"
             android:textColor="@color/text_primary"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
-
-        <Space
-            android:layout_width="10dp"
-            android:layout_height="wrap_content" />
-
         <Button
             android:id="@+id/btn_tab_nes"
             android:layout_width="0dp"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_weight="1"
-            android:background="@color/bg_elevated"
-            android:text="🔴 NES (0)"
+            android:padding="0dp"
             android:textColor="@color/text_primary"
-            android:textSize="13sp"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+        <Button
+            android:id="@+id/btn_tab_snes"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:padding="0dp"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+        <Button
+            android:id="@+id/btn_tab_n64"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:padding="0dp"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Primary Upload Button (auto-detects Genesis & NES ROMs + ZIP) -->
     <Button
         android:id="@+id/btn_import_roms"
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_marginTop="10dp"
         android:background="@color/sega_blue"
-        android:text="📂  CARGAR ROMs (GENESIS + NES / .ZIP)"
+        android:text="📂  CARGAR ROMs / ZIP"
         android:textColor="@color/text_primary"
         android:textSize="14sp"
         android:textStyle="bold" />
@@ -154,7 +162,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Genesis: .smd, .bin, .gen, .md, .sms, .gg  •  NES: .nes, .fds, .unf  •  .zip y saves .srm/.state"
+        android:text="SNES .sfc .smc  •  N64 .z64 .n64 .v64  •  ZIP con una ROM"
         android:textColor="#FF64748B"
         android:textSize="11sp" />
 

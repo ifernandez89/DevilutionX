@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-27 — RetroHub Android 3.0.0 Preview
+
+- Added native SNES (Snes9x 2005) and offline experimental N64 (EmulatorJS / ParaLLEl N64) alongside Genesis and NES.
+- Added four library tabs, ZIP routing, SNES controls and per-console native saves.
+- Separate preview application ID and prerelease protect existing installations. See [Android test notes](android-gens/README.md).
+
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 

@@ -6,11 +6,11 @@ android {
 	compileSdk 35
 
 	defaultConfig {
-		applicationId "org.retrohub.gens"
+		applicationId "org.retrohub.gens.preview"
 		minSdkVersion 21
 		targetSdkVersion 35
-		versionCode 2
-		versionName "2.0.0-native"
+		versionCode 3
+		versionName "3.0.0-preview"
 
 		externalNativeBuild {
 			cmake {

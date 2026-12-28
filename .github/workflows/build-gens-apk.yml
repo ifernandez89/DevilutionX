@@ -1,4 +1,4 @@
-name: Build RetroHub 16/8-Bit Native Android APK (Genesis + NES)
+name: Build RetroHub Preview Android APK
 
 on:
   push:
@@ -48,7 +48,11 @@ jobs:
             "cmake;3.31.0" \
             "ndk;28.0.13004108"
 
-      - name: Build Native Dual-Core Release APK (ARM64 + ARMv7, -O3)
+      - name: Build SNES and bundle offline N64
+        working-directory: android-gens
+        run: bash prepare-preview.sh
+
+      - name: Build preview APK
         working-directory: ${{ github.workspace }}/android-gens
         run: |
           chmod +x gradlew
@@ -62,38 +66,28 @@ jobs:
             find android-gens/app/build/outputs -maxdepth 4 -ls
             exit 1
           fi
-          cp "$APK_SRC" "RetroHub-Genesis-NES-Native-Android.apk"
-          cp "$APK_SRC" "Gens-Native-16Bit-Android-arm64-armv7.apk"
-          ls -lh "RetroHub-Genesis-NES-Native-Android.apk"
-          sha256sum "RetroHub-Genesis-NES-Native-Android.apk"
+          unzip -Z1 "$APK_SRC" > apk-files.txt
+          for abi in arm64-v8a armeabi-v7a; do
+            for core in genesis nes snes; do
+              grep -Fx "lib/$abi/libcore_$core.so" apk-files.txt
+            done
+          done
+          for asset in index.html data/loader.js data/emulator.min.js data/cores/parallel_n64-wasm.data data/cores/parallel_n64-legacy-wasm.data; do
+            grep -Fx "assets/n64/$asset" apk-files.txt
+          done
+          cp "$APK_SRC" RetroHub-Preview.apk
+          sha256sum RetroHub-Preview.apk
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: RetroHub-Genesis-NES-Native-Android-APK
-          path: RetroHub-Genesis-NES-Native-Android.apk
-          retention-days: 30
+          name: RetroHub-Preview
+          path: RetroHub-Preview.apk
 
-      - name: Publish direct-download Release (gens-android-latest)
+      - name: Publish separate preview
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="gens-android-latest"
-          TITLE="RetroHub 16/8-Bit Native — Sega Genesis & Nintendo NES Android APK (ARM64 + ARMv7)"
-          NOTES=$(cat <<'EOF'
-          APK 100% nativa en C/C++ (`-O3` ARM64 + ARMv7) con **dos núcleos libretro integrados** y selector de consola:
-          - **🎮 Sega Genesis / Mega Drive (`libcore_genesis.so` — Genesis Plus GX)**: corregido el bug de variables libretro (`var->value = nullptr` para mantener `force_dtack=1`, `fm_preamp=100`, `psg_preamp=150` y render progresivo), carga directa `.smd`/`.bin`/`.gen`/`.md`/`.sms`/`.gg`/`.zip` y mando multitouch de **6 o 3 botones**.
-          - **🔴 Nintendo NES / Famicom (`libcore_nes.so` — FCEUmm)**: carga `.nes`/`.fds`/`.unf`/`.zip`, audio APU nativo y mando clásico **B / A + Turbo TB / TA + SELECT / START**.
-          - **Render GPU OpenGL ES 2.0** 4:3 exacto con **CRT Scanlines** opcional, **AudioTrack de baja latencia**, mandos Bluetooth/USB, **3 slots de Save State** y autoguardado SRAM (`.srm`) separado por consola.
-          EOF
-          )
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "RetroHub-Genesis-NES-Native-Android.apk" "Gens-Native-16Bit-Android-arm64-armv7.apk" --clobber
-            gh release edit "$TAG" --title "$TITLE" --notes "$NOTES" --target "${{ github.sha }}"
-          else
-            gh release create "$TAG" "RetroHub-Genesis-NES-Native-Android.apk" "Gens-Native-16Bit-Android-arm64-armv7.apk" \
-              --title "$TITLE" \
-              --notes "$NOTES" \
-              --target "${{ github.sha }}" \
-              --prerelease
-          fi
+          tag="gens-preview-$GITHUB_RUN_ID"
+          gh release create "$tag" RetroHub-Preview.apk --target "$GITHUB_SHA" --prerelease \
+            --title "RetroHub Preview • Genesis, NES, SNES y N64" \
+            --notes "Instalación paralela. Conservá la APK anterior y sus partidas. N64 experimental con EmulatorJS. Ver android-gens/README.md para fuentes y pruebas."

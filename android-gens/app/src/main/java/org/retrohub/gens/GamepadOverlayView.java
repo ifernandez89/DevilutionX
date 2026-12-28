@@ -98,7 +98,13 @@ public class GamepadOverlayView extends View {
 
 	public void setConsoleType(int consoleType) {
 		this.consoleType = consoleType;
-		btnLeftPill.label = (consoleType == GensNative.CONSOLE_NES) ? "SELECT" : "MODE";
+		boolean snes = consoleType == GensNative.CONSOLE_SNES;
+		genA.label = snes ? "Y" : "A";
+		genC.label = snes ? "A" : "C";
+		genX.label = snes ? "L" : "X";
+		genY.label = snes ? "X" : "Y";
+		genZ.label = snes ? "R" : "Z";
+		btnLeftPill.label = (consoleType != GensNative.CONSOLE_GENESIS) ? "SELECT" : "MODE";
 		currentMask = 0;
 		if (listener != null) listener.onTouchMaskChanged(0);
 		layoutControls(getWidth(), getHeight());
@@ -278,7 +284,7 @@ public class GamepadOverlayView extends View {
 			&& y >= btnRightPill.rect.top - pad && y <= btnRightPill.rect.bottom + pad) {
 			mask |= btnRightPill.bit;
 		}
-		boolean showLeftPill = (consoleType == GensNative.CONSOLE_NES) || sixButtonMode;
+		boolean showLeftPill = (consoleType != GensNative.CONSOLE_GENESIS) || sixButtonMode;
 		if (showLeftPill
 			&& x >= btnLeftPill.rect.left - pad && x <= btnLeftPill.rect.right + pad
 			&& y >= btnLeftPill.rect.top - pad && y <= btnLeftPill.rect.bottom + pad) {
@@ -305,7 +311,7 @@ public class GamepadOverlayView extends View {
 		}
 
 		drawPillButton(canvas, btnRightPill, (currentMask & btnRightPill.bit) != 0);
-		if (consoleType == GensNative.CONSOLE_NES || sixButtonMode) {
+		if (consoleType != GensNative.CONSOLE_GENESIS || sixButtonMode) {
 			drawPillButton(canvas, btnLeftPill, (currentMask & btnLeftPill.bit) != 0);
 		}
 	}

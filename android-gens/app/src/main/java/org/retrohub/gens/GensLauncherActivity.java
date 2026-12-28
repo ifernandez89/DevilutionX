@@ -43,8 +43,10 @@ public class GensLauncherActivity extends Activity {
 
 	private TextView txtHeaderTitle;
 	private TextView txtHeaderSubtitle;
-	private Button btnTabGenesis;
-	private Button btnTabNes;
+	private static final String[] SYSTEMS = {"Genesis", "NES", "SNES", "N64"};
+	private static final String[] ENGINES = {"Genesis Plus GX", "FCEUmm", "Snes9x 2005", "EmulatorJS • ParaLLEl N64 experimental"};
+	private static final int[] COLORS = {0xff4f46e5, 0xffb91c1c, 0xff7042ac, 0xff007464};
+	private final Button[] tabs = new Button[SYSTEMS.length];
 	private Button btnImportRoms;
 	private Button btnPadDefault;
 	private View spacePadToggle;
@@ -68,8 +70,12 @@ public class GensLauncherActivity extends Activity {
 
 		txtHeaderTitle = findViewById(R.id.txt_header_title);
 		txtHeaderSubtitle = findViewById(R.id.txt_header_subtitle);
-		btnTabGenesis = findViewById(R.id.btn_tab_genesis);
-		btnTabNes = findViewById(R.id.btn_tab_nes);
+		int[] ids = {R.id.btn_tab_genesis, R.id.btn_tab_nes, R.id.btn_tab_snes, R.id.btn_tab_n64};
+		for (int i = 0; i < ids.length; i++) {
+			final int type = i;
+			tabs[i] = findViewById(ids[i]);
+			tabs[i].setOnClickListener(v -> selectConsole(type));
+		}
 		btnImportRoms = findViewById(R.id.btn_import_roms);
 		btnPadDefault = findViewById(R.id.btn_toggle_pad_default);
 		spacePadToggle = findViewById(R.id.space_pad_toggle);
@@ -77,8 +83,6 @@ public class GensLauncherActivity extends Activity {
 		txtLibraryHeader = findViewById(R.id.txt_library_header);
 		romListContainer = findViewById(R.id.rom_list_container);
 
-		btnTabGenesis.setOnClickListener(v -> selectConsole(GensNative.CONSOLE_GENESIS));
-		btnTabNes.setOnClickListener(v -> selectConsole(GensNative.CONSOLE_NES));
 		btnImportRoms.setOnClickListener(v -> openRomPicker());
 		findViewById(R.id.btn_delete_roms).setOnClickListener(v -> openDeleteDialog());
 
@@ -123,34 +127,17 @@ public class GensLauncherActivity extends Activity {
 	}
 
 	private void updateConsoleThemeUI() {
-		int genCount = romManager.listRoms(GensNative.CONSOLE_GENESIS).size();
-		int nesCount = romManager.listRoms(GensNative.CONSOLE_NES).size();
-
-		btnTabGenesis.setText("🎮 GENESIS (" + genCount + ")");
-		btnTabNes.setText("🔴 NES (" + nesCount + ")");
-
-		boolean isNes = (activeConsole == GensNative.CONSOLE_NES);
-		if (isNes) {
-			txtHeaderTitle.setText("RETROHUB • NINTENDO NES");
-			txtHeaderTitle.setTextColor(Color.parseColor("#FFF87171"));
-			txtHeaderSubtitle.setText("Motor Nativo FCEUmm ARM64 • Audio APU 8-Bit • B / A + Turbo");
-			btnTabGenesis.setBackgroundColor(Color.parseColor("#FF1C213D"));
-			btnTabNes.setBackgroundColor(Color.parseColor("#FFB91C1C"));
-			btnImportRoms.setBackgroundColor(Color.parseColor("#FFDC2626"));
-			txtLibraryHeader.setTextColor(Color.parseColor("#FFF87171"));
-			btnPadDefault.setVisibility(View.GONE);
-			spacePadToggle.setVisibility(View.GONE);
-		} else {
-			txtHeaderTitle.setText("RETROHUB • SEGA GENESIS");
-			txtHeaderTitle.setTextColor(Color.parseColor("#FF22D3EE"));
-			txtHeaderSubtitle.setText("Motor Nativo Genesis Plus GX ARM64 • FM YM2612 • 6 Botones");
-			btnTabGenesis.setBackgroundColor(Color.parseColor("#FF4F46E5"));
-			btnTabNes.setBackgroundColor(Color.parseColor("#FF1C213D"));
-			btnImportRoms.setBackgroundColor(Color.parseColor("#FF3B82F6"));
-			txtLibraryHeader.setTextColor(Color.parseColor("#FF60A5FA"));
-			btnPadDefault.setVisibility(View.VISIBLE);
-			spacePadToggle.setVisibility(View.VISIBLE);
+		for (int i = 0; i < tabs.length; i++) {
+			tabs[i].setText(SYSTEMS[i] + "\n" + romManager.listRoms(i).size());
+			tabs[i].setBackgroundColor(i == activeConsole ? COLORS[i] : 0xff1c213d);
 		}
+		txtHeaderTitle.setText("RETROHUB • " + SYSTEMS[activeConsole]);
+		txtHeaderSubtitle.setText(ENGINES[activeConsole]);
+		btnImportRoms.setBackgroundColor(COLORS[activeConsole]);
+		int visibility = activeConsole == GensNative.CONSOLE_GENESIS ? View.VISIBLE : View.GONE;
+		btnPadDefault.setVisibility(visibility);
+		spacePadToggle.setVisibility(visibility);
+		btnCrtDefault.setVisibility(activeConsole == GensNative.CONSOLE_N64 ? View.GONE : View.VISIBLE);
 	}
 
 	private void updateToggleLabels() {
@@ -171,19 +158,11 @@ public class GensLauncherActivity extends Activity {
 		List<File> roms = romManager.listRoms(activeConsole);
 		boolean isNes = (activeConsole == GensNative.CONSOLE_NES);
 
-		txtLibraryHeader.setText((isNes ? "BIBLIOTECA NINTENDO NES (" : "BIBLIOTECA SEGA GENESIS (") + roms.size() + ")");
+		txtLibraryHeader.setText("BIBLIOTECA " + SYSTEMS[activeConsole] + " (" + roms.size() + ")");
 
 		if (roms.isEmpty()) {
 			TextView empty = new TextView(this);
-			empty.setText(isNes
-				? "Todavía no cargaste ningún juego de NES.\n\n"
-					+ "Tocá «📂 CARGAR ROMs» arriba para elegir uno o varios juegos "
-					+ "(.nes, .fds, .unf o .zip) desde tu celular.\n\n"
-					+ "Podés mezclar ROMs de Genesis y NES en la misma selección y la app los organiza solos."
-				: "Todavía no cargaste ningún cartucho de Sega Genesis.\n\n"
-					+ "Tocá «📂 CARGAR ROMs» arriba para elegir uno o varios juegos "
-					+ "(.smd, .bin, .gen, .md, .sms, .gg o .zip) desde tu celular.\n\n"
-					+ "Podés cambiar a 🔴 NES arriba en cualquier momento.");
+			empty.setText("Tocá CARGAR ROMs para agregar juegos de " + SYSTEMS[activeConsole] + ".");
 			empty.setTextColor(Color.parseColor("#FF94A3B8"));
 			empty.setTextSize(14f);
 			empty.setGravity(Gravity.CENTER);
@@ -251,7 +230,7 @@ public class GensLauncherActivity extends Activity {
 	}
 
 	private void launchRom(File rom, int consoleType) {
-		Intent intent = new Intent(this, GensGameActivity.class);
+		Intent intent = new Intent(this, consoleType == GensNative.CONSOLE_N64 ? N64Activity.class : GensGameActivity.class);
 		intent.putExtra(GensGameActivity.EXTRA_ROM_PATH, rom.getAbsolutePath());
 		intent.putExtra(GensGameActivity.EXTRA_CONSOLE_TYPE, consoleType);
 		startActivity(intent);
@@ -384,7 +363,7 @@ public class GensLauncherActivity extends Activity {
 					}
 					RomManager.ImportResult res = romManager.importStream(in, rawName, tabAtStart);
 					installed.add(res.summary);
-					if (res.consoleType == GensNative.CONSOLE_GENESIS || res.consoleType == GensNative.CONSOLE_NES) {
+					if (res.consoleType >= 0) {
 						lastImportedConsole = res.consoleType;
 					}
 				} catch (Exception ex) {

@@ -33,11 +33,11 @@ public final class RomManager {
 
 	private static final Pattern TRAILING_COPY_NUM = Pattern.compile("\\s*\\(\\d+\\)\\s*$");
 	private static final Pattern MANGLED_EXT = Pattern.compile(
-		"\\.(smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|zip|srm|state)\\.(bin|txt|dat|octet-stream|download)$",
+		"\\.(smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|sfc|smc|z64|n64|v64|zip|srm|state)\\.(bin|txt|dat|octet-stream|download)$",
 		Pattern.CASE_INSENSITIVE
 	);
 	private static final Pattern COPY_BEFORE_EXT = Pattern.compile(
-		"\\s*\\(\\d+\\)(\\.(?:smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|zip|srm|state))$",
+		"\\s*\\(\\d+\\)(\\.(?:smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|sfc|smc|z64|n64|v64|zip|srm|state))$",
 		Pattern.CASE_INSENSITIVE
 	);
 
@@ -48,12 +48,14 @@ public final class RomManager {
 	private final File statesGenesisDir;
 	private final File statesNesDir;
 	private final File systemDir;
+	private final File storageRoot;
 
 	public RomManager(Context context) {
 		File root = context.getExternalFilesDir(null);
 		if (root == null) {
 			root = context.getFilesDir();
 		}
+		storageRoot = root;
 		File legacyRomsDir = new File(root, "roms");
 		this.romsGenesisDir = new File(legacyRomsDir, "genesis");
 		this.romsNesDir = new File(legacyRomsDir, "nes");
@@ -103,15 +105,27 @@ public final class RomManager {
 	}
 
 	public File getRomsDir(int consoleType) {
-		return consoleType == GensNative.CONSOLE_NES ? romsNesDir : romsGenesisDir;
+		if (consoleType == GensNative.CONSOLE_GENESIS) return romsGenesisDir;
+		if (consoleType == GensNative.CONSOLE_NES) return romsNesDir;
+		File dir = new File(storageRoot, "roms/" + (consoleType == GensNative.CONSOLE_SNES ? "snes" : "n64"));
+		dir.mkdirs();
+		return dir;
 	}
 
 	public File getSavesDir(int consoleType) {
-		return consoleType == GensNative.CONSOLE_NES ? savesNesDir : savesGenesisDir;
+		if (consoleType == GensNative.CONSOLE_GENESIS) return savesGenesisDir;
+		if (consoleType == GensNative.CONSOLE_NES) return savesNesDir;
+		File dir = new File(storageRoot, "saves/" + (consoleType == GensNative.CONSOLE_SNES ? "snes" : "n64"));
+		dir.mkdirs();
+		return dir;
 	}
 
 	public File getStatesDir(int consoleType) {
-		return consoleType == GensNative.CONSOLE_NES ? statesNesDir : statesGenesisDir;
+		if (consoleType == GensNative.CONSOLE_GENESIS) return statesGenesisDir;
+		if (consoleType == GensNative.CONSOLE_NES) return statesNesDir;
+		File dir = new File(storageRoot, "states/" + (consoleType == GensNative.CONSOLE_SNES ? "snes" : "n64"));
+		dir.mkdirs();
+		return dir;
 	}
 
 	public File getSystemDir() {
@@ -148,8 +162,16 @@ public final class RomManager {
 			|| low.endsWith(".unif");
 	}
 
+	private static int detectConsole(String name) {
+		String low = name.toLowerCase(Locale.ROOT);
+		if (low.endsWith(".sfc") || low.endsWith(".smc")) return GensNative.CONSOLE_SNES;
+		if (low.endsWith(".z64") || low.endsWith(".n64") || low.endsWith(".v64")) return GensNative.CONSOLE_N64;
+		if (isNesExtension(low)) return GensNative.CONSOLE_NES;
+		return isGenesisExtension(low) ? GensNative.CONSOLE_GENESIS : -1;
+	}
+
 	public static boolean isAnyRomExtension(String fileName) {
-		return isGenesisExtension(fileName) || isNesExtension(fileName);
+		return detectConsole(fileName) >= 0;
 	}
 
 	public static boolean isSupportedUpload(String fileName) {
@@ -194,7 +216,7 @@ public final class RomManager {
 		List<File> roms = new ArrayList<>();
 		for (File f : list) {
 			if (f.isFile() && f.length() > 0 && !f.getName().endsWith(".tmp")) {
-				if (consoleType == GensNative.CONSOLE_NES ? isNesExtension(f.getName()) : isGenesisExtension(f.getName())) {
+				if (detectConsole(f.getName()) == consoleType) {
 					roms.add(f);
 				}
 			}
@@ -212,6 +234,8 @@ public final class RomManager {
 		String clean = normalizeFileName(rawName);
 		String low = clean.toLowerCase(Locale.ROOT);
 
+		if (activeTabConsole == GensNative.CONSOLE_N64 && (low.endsWith(".srm") || low.endsWith(".state")))
+			throw new IOException("N64 usa el almacenamiento de EmulatorJS");
 		if (low.endsWith(".srm")) {
 			byte[] bytes = readAllBytes(input, 2 * 1024 * 1024);
 			File dst = new File(getSavesDir(activeTabConsole), clean);
@@ -233,38 +257,37 @@ public final class RomManager {
 					if (entry.isDirectory()) continue;
 					String entryName = new File(entry.getName()).getName();
 					if (entryName.startsWith("._") || entry.getName().contains("__MACOSX")) continue;
-					if (isNesExtension(entryName)) {
-						byte[] data = readAllBytes(zis, 16 * 1024 * 1024);
-						File dst = new File(romsNesDir, entryName);
-						writeBytesAtomic(dst, data);
-						return new ImportResult(GensNative.CONSOLE_NES, "[NES] " + entryName + " (" + formatBytes(data.length) + ")");
-					}
-					if (isGenesisExtension(entryName)) {
-						byte[] data = readAllBytes(zis, 16 * 1024 * 1024);
-						File dst = new File(romsGenesisDir, entryName);
-						writeBytesAtomic(dst, data);
-						return new ImportResult(GensNative.CONSOLE_GENESIS, "[Genesis] " + entryName + " (" + formatBytes(data.length) + ")");
-					}
+					if (isAnyRomExtension(entryName)) return importRom(zis, entryName);
 				}
 			}
-			throw new IOException("No se encontró ninguna ROM Genesis/NES compatible dentro del ZIP");
+			throw new IOException("ZIP sin ROM compatible");
 		}
+		return importRom(input, clean);
+	}
 
-		if (isNesExtension(low)) {
-			byte[] data = readAllBytes(input, 16 * 1024 * 1024);
-			File dst = new File(romsNesDir, clean);
-			writeBytesAtomic(dst, data);
-			return new ImportResult(GensNative.CONSOLE_NES, "[NES] " + clean + " (" + formatBytes(data.length) + ")");
+	private ImportResult importRom(InputStream input, String name) throws IOException {
+		int type = detectConsole(name);
+		if (type < 0) throw new IOException("Formato no compatible: " + name);
+		int limit = type == GensNative.CONSOLE_N64 ? 64 : 16;
+		File dir = getRomsDir(type);
+		File tmp = File.createTempFile("rom", ".tmp", dir);
+		int size = 0;
+		try {
+			try (FileOutputStream out = new FileOutputStream(tmp)) {
+				byte[] buf = new byte[65536];
+				int count;
+				while ((count = input.read(buf)) != -1) {
+					size += count;
+					if (size > limit * 1024 * 1024) throw new IOException("Máximo " + limit + " MiB");
+					out.write(buf, 0, count);
+				}
+			}
+			if (size == 0 || !tmp.renameTo(new File(dir, new File(name).getName())))
+				throw new IOException("No se pudo importar " + name);
+		} finally {
+			if (tmp.exists()) tmp.delete();
 		}
-
-		if (isGenesisExtension(low)) {
-			byte[] data = readAllBytes(input, 16 * 1024 * 1024);
-			File dst = new File(romsGenesisDir, clean);
-			writeBytesAtomic(dst, data);
-			return new ImportResult(GensNative.CONSOLE_GENESIS, "[Genesis] " + clean + " (" + formatBytes(data.length) + ")");
-		}
-
-		throw new IOException("Formato no compatible: " + rawName);
+		return new ImportResult(type, name + " (" + formatBytes(size) + ")");
 	}
 
 	private static byte[] readAllBytes(InputStream in, int maxBytes) throws IOException {

@@ -23,6 +23,7 @@ namespace {
 
 constexpr int kConsoleGenesis = 0;
 constexpr int kConsoleNes = 1;
+constexpr int kConsoleSnes = 2;
 
 constexpr unsigned kMdPad3Button = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 0);
 constexpr unsigned kMdPad6Button = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1);
@@ -167,7 +168,7 @@ void CoreLogCallback(enum retro_log_level level, const char *fmt, ...)
 	va_start(ap, fmt);
 	vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
-	__android_log_print(prio, gActiveConsole == kConsoleNes ? "FCEUmm" : "GenesisPlusGX", "%s", buf);
+	__android_log_print(prio, gActiveConsole == kConsoleNes ? "FCEUmm" : gActiveConsole == kConsoleSnes ? "Snes9x" : "GenesisPlusGX", "%s", buf);
 }
 
 bool EnvironmentCallback(unsigned cmd, void *data)
@@ -447,8 +448,10 @@ Java_org_retrohub_gens_GensNative_nativeLoadRom(
 
 	UnloadCoreLocked();
 
-	gActiveConsole = (consoleType == kConsoleNes) ? kConsoleNes : kConsoleGenesis;
-	const char *coreSoname = (gActiveConsole == kConsoleNes) ? "libcore_nes.so" : "libcore_genesis.so";
+	if (consoleType < kConsoleGenesis || consoleType > kConsoleSnes) return JNI_FALSE;
+	gActiveConsole = consoleType;
+	const char *coreSoname = gActiveConsole == kConsoleSnes ? "libcore_snes.so"
+	    : gActiveConsole == kConsoleNes ? "libcore_nes.so" : "libcore_genesis.so";
 	if (!gCore.Open(coreSoname)) {
 		return JNI_FALSE;
 	}

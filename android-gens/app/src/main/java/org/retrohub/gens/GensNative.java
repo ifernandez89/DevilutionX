@@ -11,6 +11,8 @@ public final class GensNative {
 
 	public static final int CONSOLE_GENESIS = 0;
 	public static final int CONSOLE_NES     = 1;
+	public static final int CONSOLE_SNES = 2;
+	public static final int CONSOLE_N64 = 3;
 
 	// Standard libretro joypad bit positions shared across cores
 	// Sega Genesis (RETRO_DEVICE_MDPAD_6B):

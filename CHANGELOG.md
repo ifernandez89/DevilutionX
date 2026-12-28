@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 - Replaced Android N64 WebView with native PCSX-ReARMed, digital controls and file-backed CHD or single-BIN CUE discs.
 - Separate installation (org.retrohub.gens.ps1) preserves earlier apps and their saves.
+- A user tested RetroHub PS1 3.1 on a Motorola Moto G22 and reported smooth gameplay.
 
 ## 2026-12-27 — RetroHub Android 3.0.0 Preview
 

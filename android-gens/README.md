@@ -38,7 +38,7 @@ en Linux con JDK 17 y Android SDK. Después de clonar Genesis Plus GX y FCEUmm,
 ejecutá `bash prepare-preview.sh` y `./gradlew assembleRelease` desde android-gens.
 El flujo comprueba los binarios ARMv7 y ARM64 y los recursos web antes de publicar.
 
-- [Snes9x 2005](https://github.com/libretro/snes9x2005/tree/a79dfe9047e7fec58808aefe48ad2bf499c7af11) se compila con ndk-build.
+- [Snes9x 2005](https://github.com/libretro/snes9x2005/tree/a79dfe9047e7fec58808aefe48ad2bf499c7af11) se compila con CMake.
 - [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) y
   [ParaLLEl N64](https://github.com/EmulatorJS/parallel-n64) usan los paquetes
   npm 4.2.3 verificados por SHA-256. La APK no incluye juegos.

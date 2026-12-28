@@ -2,7 +2,6 @@
 build/
 local.properties
 third_party/
-app/src/main/jniLibs/
 app/src/main/assets/n64/data/
 app/src/main/assets/n64/LICENSE
 app/build/

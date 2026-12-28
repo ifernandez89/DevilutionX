@@ -48,7 +48,7 @@ jobs:
             "cmake;3.31.0" \
             "ndk;28.0.13004108"
 
-      - name: Build SNES and bundle offline N64
+      - name: Prepare SNES sources and bundle offline N64
         working-directory: android-gens
         run: bash prepare-preview.sh
 
@@ -56,7 +56,13 @@ jobs:
         working-directory: ${{ github.workspace }}/android-gens
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log || {
+            grep -m10 -E 'error:|FAILED:|undefined symbol' build.log | while read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          }
 
       - name: Prepare APK asset
         run: |

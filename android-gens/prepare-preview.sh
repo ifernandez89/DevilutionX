@@ -8,11 +8,7 @@ fi
 (
   cd third_party/snes9x2005
   git checkout --detach a79dfe9047e7fec58808aefe48ad2bf499c7af11
-  "$ANDROID_HOME/ndk/28.0.13004108/ndk-build" -j2 APP_ABI="arm64-v8a armeabi-v7a" APP_PLATFORM=android-21
 )
-for abi in arm64-v8a armeabi-v7a; do
-  install -Dm644 "third_party/snes9x2005/libs/$abi/libretro.so" "app/src/main/jniLibs/$abi/libcore_snes.so"
-done
 
 dest=app/src/main/assets/n64
 curl -fsSL --retry 3 https://registry.npmjs.org/@emulatorjs/emulatorjs/-/emulatorjs-4.2.3.tgz -o third_party/e.tgz

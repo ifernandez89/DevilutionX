@@ -228,6 +228,18 @@ target_link_libraries(core_nes m)
 # ============================================================================
 # 3. Unified JNI Libretro Host + OpenGL ES 2.0 Renderer (loads cores via dlopen)
 # ============================================================================
+# Snes9x 2005: match Makefile.common with the original APU and in-memory ROMs.
+set(SNES_DIR "${THIRD_PARTY_DIR}/snes9x2005")
+file(GLOB SNES_SOURCES "${SNES_DIR}/source/*.c")
+# dsp1.c includes the DSP implementations directly.
+list(FILTER SNES_SOURCES EXCLUDE REGEX "/(apu_blargg|dsp[124]emu)[.]c$")
+add_library(core_snes SHARED ${SNES_SOURCES} "${SNES_DIR}/libretro.c")
+target_include_directories(core_snes PRIVATE
+    "${SNES_DIR}/source" "${SNES_DIR}" "${SNES_DIR}/libretro-common/include")
+target_compile_definitions(core_snes PRIVATE LOAD_FROM_MEMORY)
+target_compile_options(core_snes PRIVATE -O3 -ffast-math)
+target_link_libraries(core_snes m)
+
 add_library(gens_native SHARED
     gens_jni.cpp
     gles_renderer.cpp

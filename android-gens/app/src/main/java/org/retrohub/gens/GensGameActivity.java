@@ -416,6 +416,10 @@ public class GensGameActivity extends Activity {
 
 	// Physical Bluetooth / USB Gamepad support for both Genesis & NES
 	private int mapHardwareKey(int keyCode) {
+		if (consoleType == GensNative.CONSOLE_PS1) {
+			if (keyCode == KeyEvent.KEYCODE_BUTTON_L2) return GensNative.BTN_L2;
+			if (keyCode == KeyEvent.KEYCODE_BUTTON_R2) return GensNative.BTN_R2;
+		}
 		switch (keyCode) {
 			case KeyEvent.KEYCODE_DPAD_UP:    return GensNative.BTN_UP;
 			case KeyEvent.KEYCODE_DPAD_DOWN:  return GensNative.BTN_DOWN;

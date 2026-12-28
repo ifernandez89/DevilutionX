@@ -1,4 +1,4 @@
-name: Build RetroHub Preview Android APK
+name: Build RetroHub PS1 Android APK
 
 on:
   push:
@@ -48,7 +48,7 @@ jobs:
             "cmake;3.31.0" \
             "ndk;28.0.13004108"
 
-      - name: Prepare SNES sources and bundle offline N64
+      - name: Prepare SNES sources and compile PCSX-ReARMed
         working-directory: android-gens
         run: bash prepare-preview.sh
 
@@ -74,26 +74,24 @@ jobs:
           fi
           unzip -Z1 "$APK_SRC" > apk-files.txt
           for abi in arm64-v8a armeabi-v7a; do
-            for core in genesis nes snes; do
+            for core in genesis nes snes ps1; do
               grep -Fx "lib/$abi/libcore_$core.so" apk-files.txt
             done
           done
-          for asset in index.html data/loader.js data/emulator.min.js data/cores/parallel_n64-wasm.data data/cores/parallel_n64-legacy-wasm.data; do
-            grep -Fx "assets/n64/$asset" apk-files.txt
-          done
-          cp "$APK_SRC" RetroHub-Preview.apk
-          sha256sum RetroHub-Preview.apk
+          if grep -q "assets/n64/" apk-files.txt; then exit 1; fi
+          cp "$APK_SRC" RetroHub-PS1.apk
+          sha256sum RetroHub-PS1.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RetroHub-Preview
-          path: RetroHub-Preview.apk
+          name: RetroHub-PS1
+          path: RetroHub-PS1.apk
 
       - name: Publish separate preview
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="gens-preview-$GITHUB_RUN_ID"
-          gh release create "$tag" RetroHub-Preview.apk --target "$GITHUB_SHA" --prerelease \
-            --title "RetroHub Preview • Genesis, NES, SNES y N64" \
-            --notes "Instalación paralela. Conservá la APK anterior y sus partidas. N64 experimental con EmulatorJS. Ver android-gens/README.md para fuentes y pruebas."
+          gh release create "$tag" RetroHub-PS1.apk --target "$GITHUB_SHA" --prerelease \
+            --title "RetroHub PS1 • Genesis, NES, SNES y PS1" \
+            --notes "Instalación paralela. Conservá la APK anterior y sus partidas. PS1 con PCSX-ReARMed nativo. Ver android-gens/README.md para fuentes y pruebas."

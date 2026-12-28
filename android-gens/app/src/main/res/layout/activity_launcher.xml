@@ -61,7 +61,7 @@
             android:textSize="12sp"
             android:textStyle="bold" />
         <Button
-            android:id="@+id/btn_tab_n64"
+            android:id="@+id/btn_tab_ps1"
             android:layout_width="0dp"
             android:layout_height="48dp"
             android:layout_weight="1"
@@ -162,7 +162,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="SNES .sfc .smc  •  N64 .z64 .n64 .v64  •  ZIP con una ROM"
+        android:text="SNES .sfc .smc  •  PS1 .cue + .bin o .chd"
         android:textColor="#FF64748B"
         android:textSize="11sp" />
 

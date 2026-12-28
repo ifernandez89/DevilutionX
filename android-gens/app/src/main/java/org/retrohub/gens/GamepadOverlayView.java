@@ -53,6 +53,22 @@ public class GamepadOverlayView extends View {
 	private final CircleButton genZ = new CircleButton(GensNative.BTN_Z, "Z", Color.parseColor("#FF94A3B8"));
 	private final CircleButton[] genesisButtons = new CircleButton[]{ genA, genB, genC, genX, genY, genZ };
 
+	private final CircleButton[] psButtons = {
+		new CircleButton(GensNative.BTN_A, "□", 0xffff90cb),
+		new CircleButton(GensNative.BTN_B, "×", 0xff60a5fa),
+		new CircleButton(GensNative.BTN_C, "○", 0xfffb7185),
+		new CircleButton(GensNative.BTN_Y, "△", 0xff34d399),
+		new CircleButton(GensNative.BTN_X, "L1", 0xff94a3b8),
+		new CircleButton(GensNative.BTN_L2, "L2", 0xff94a3b8),
+		new CircleButton(GensNative.BTN_Z, "R1", 0xff94a3b8),
+		new CircleButton(GensNative.BTN_R2, "R2", 0xff94a3b8)
+	};
+
+	private CircleButton[] buttons() {
+		if (consoleType == GensNative.CONSOLE_PS1) return psButtons;
+		return consoleType == GensNative.CONSOLE_NES ? nesButtons : genesisButtons;
+	}
+
 	// Nintendo NES face buttons (B, A + optional Turbo TB, TA)
 	private final CircleButton nesB  = new CircleButton(GensNative.NES_B,  "B",  Color.parseColor("#FFEF4444"));
 	private final CircleButton nesA  = new CircleButton(GensNative.NES_A,  "A",  Color.parseColor("#FFDC2626"));
@@ -144,6 +160,21 @@ public class GamepadOverlayView extends View {
 		float pillTop = Math.max(h * 0.055f, 18f);
 		btnLeftPill.rect.set(edgeX, pillTop, edgeX + pillW, pillTop + pillH);
 		btnRightPill.rect.set(w - edgeX - pillW, pillTop, w - edgeX, pillTop + pillH);
+
+		if (consoleType == GensNative.CONSOLE_PS1) {
+			float center = w - edgeX - unit * 0.23f;
+			float[] dx = {-0.15f, 0, 0.15f, 0};
+			float[] dy = {0, 0.15f, 0, -0.15f};
+			for (int i = 0; i < psButtons.length; i++) {
+				CircleButton b = psButtons[i];
+				b.r = unit * (i < 4 ? 0.081f : 0.065f);
+				b.cx = i < 4 ? center + dx[i] * unit
+					: i < 6 ? edgeX + unit * (0.09f + (i - 4) * 0.18f)
+					: w - edgeX - unit * (0.09f + (i - 6) * 0.18f);
+				b.cy = i < 4 ? h - bottomMargin - unit * 0.24f + dy[i] * unit : h * 0.29f;
+			}
+			return;
+		}
 
 		// Genesis curved 6-button layout
 		float bigR = unit * 0.082f;
@@ -264,7 +295,7 @@ public class GamepadOverlayView extends View {
 		}
 
 		// 2. Console-specific face buttons
-		CircleButton[] activeButtons = (consoleType == GensNative.CONSOLE_NES) ? nesButtons : genesisButtons;
+		CircleButton[] activeButtons = buttons();
 		for (CircleButton b : activeButtons) {
 			if (consoleType == GensNative.CONSOLE_GENESIS && !sixButtonMode
 				&& (b == genX || b == genY || b == genZ)) {
@@ -301,7 +332,7 @@ public class GamepadOverlayView extends View {
 
 		drawDpad(canvas);
 
-		CircleButton[] activeButtons = (consoleType == GensNative.CONSOLE_NES) ? nesButtons : genesisButtons;
+		CircleButton[] activeButtons = buttons();
 		for (CircleButton b : activeButtons) {
 			if (consoleType == GensNative.CONSOLE_GENESIS && !sixButtonMode
 				&& (b == genX || b == genY || b == genZ)) {

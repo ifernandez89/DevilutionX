@@ -43,8 +43,8 @@ public class GensLauncherActivity extends Activity {
 
 	private TextView txtHeaderTitle;
 	private TextView txtHeaderSubtitle;
-	private static final String[] SYSTEMS = {"Genesis", "NES", "SNES", "N64"};
-	private static final String[] ENGINES = {"Genesis Plus GX", "FCEUmm", "Snes9x 2005", "EmulatorJS • ParaLLEl N64 experimental"};
+	private static final String[] SYSTEMS = {"Genesis", "NES", "SNES", "PS1"};
+	private static final String[] ENGINES = {"Genesis Plus GX", "FCEUmm", "Snes9x 2005", "PCSX-ReARMed • Seleccioná .cue y .bin juntos o un .chd"};
 	private static final int[] COLORS = {0xff4f46e5, 0xffb91c1c, 0xff7042ac, 0xff007464};
 	private final Button[] tabs = new Button[SYSTEMS.length];
 	private Button btnImportRoms;
@@ -70,7 +70,7 @@ public class GensLauncherActivity extends Activity {
 
 		txtHeaderTitle = findViewById(R.id.txt_header_title);
 		txtHeaderSubtitle = findViewById(R.id.txt_header_subtitle);
-		int[] ids = {R.id.btn_tab_genesis, R.id.btn_tab_nes, R.id.btn_tab_snes, R.id.btn_tab_n64};
+		int[] ids = {R.id.btn_tab_genesis, R.id.btn_tab_nes, R.id.btn_tab_snes, R.id.btn_tab_ps1};
 		for (int i = 0; i < ids.length; i++) {
 			final int type = i;
 			tabs[i] = findViewById(ids[i]);
@@ -137,7 +137,6 @@ public class GensLauncherActivity extends Activity {
 		int visibility = activeConsole == GensNative.CONSOLE_GENESIS ? View.VISIBLE : View.GONE;
 		btnPadDefault.setVisibility(visibility);
 		spacePadToggle.setVisibility(visibility);
-		btnCrtDefault.setVisibility(activeConsole == GensNative.CONSOLE_N64 ? View.GONE : View.VISIBLE);
 	}
 
 	private void updateToggleLabels() {
@@ -230,7 +229,12 @@ public class GensLauncherActivity extends Activity {
 	}
 
 	private void launchRom(File rom, int consoleType) {
-		Intent intent = new Intent(this, consoleType == GensNative.CONSOLE_N64 ? N64Activity.class : GensGameActivity.class);
+		if (consoleType == GensNative.CONSOLE_PS1 && rom.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".cue")
+				&& !new File(rom.getParentFile(), RomManager.stripExtension(rom.getName()) + ".bin").isFile()) {
+			Toast.makeText(this, "Falta el archivo .bin del disco. Importalo desde PS1.", Toast.LENGTH_LONG).show();
+			return;
+		}
+		Intent intent = new Intent(this, GensGameActivity.class);
 		intent.putExtra(GensGameActivity.EXTRA_ROM_PATH, rom.getAbsolutePath());
 		intent.putExtra(GensGameActivity.EXTRA_CONSOLE_TYPE, consoleType);
 		startActivity(intent);
@@ -420,7 +424,12 @@ public class GensLauncherActivity extends Activity {
 				for (int i = 0; i < roms.size(); i++) {
 					if (checked[i]) {
 						//noinspection ResultOfMethodCallIgnored
-						if (roms.get(i).delete()) deleted++;
+						File rom = roms.get(i);
+						if (rom.delete()) {
+							deleted++;
+							if (activeConsole == GensNative.CONSOLE_PS1 && rom.getName().endsWith(".cue"))
+								new File(rom.getParentFile(), RomManager.stripExtension(rom.getName()) + ".bin").delete();
+						}
 					}
 				}
 				refreshAllUI();

@@ -12,7 +12,7 @@ public final class GensNative {
 	public static final int CONSOLE_GENESIS = 0;
 	public static final int CONSOLE_NES     = 1;
 	public static final int CONSOLE_SNES = 2;
-	public static final int CONSOLE_N64 = 3;
+	public static final int CONSOLE_PS1 = 3;
 
 	// Standard libretro joypad bit positions shared across cores
 	// Sega Genesis (RETRO_DEVICE_MDPAD_6B):
@@ -30,6 +30,8 @@ public final class GensNative {
 	public static final int BTN_Z     = 1 << 11; // RETRO_DEVICE_ID_JOYPAD_R      -> Genesis Z
 
 	// Explicit NES aliases for readability
+	public static final int BTN_L2 = 1 << 12;
+	public static final int BTN_R2 = 1 << 13;
 	public static final int NES_B      = BTN_B;
 	public static final int NES_A      = BTN_C;
 	public static final int NES_TB     = BTN_A;

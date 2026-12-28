@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-28 — RetroHub PS1 3.1
+
+- Replaced Android N64 WebView with native PCSX-ReARMed, digital controls and file-backed CHD or single-BIN CUE discs.
+- Separate installation (org.retrohub.gens.ps1) preserves earlier apps and their saves.
+
 ## 2026-12-27 — RetroHub Android 3.0.0 Preview
 
 - Added native SNES (Snes9x 2005) and offline experimental N64 (EmulatorJS / ParaLLEl N64) alongside Genesis and NES.

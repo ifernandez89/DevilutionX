@@ -33,11 +33,11 @@ public final class RomManager {
 
 	private static final Pattern TRAILING_COPY_NUM = Pattern.compile("\\s*\\(\\d+\\)\\s*$");
 	private static final Pattern MANGLED_EXT = Pattern.compile(
-		"\\.(smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|sfc|smc|z64|n64|v64|zip|srm|state)\\.(bin|txt|dat|octet-stream|download)$",
+		"\\.(smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|sfc|smc|cue|chd|zip|srm|state)\\.(bin|txt|dat|octet-stream|download)$",
 		Pattern.CASE_INSENSITIVE
 	);
 	private static final Pattern COPY_BEFORE_EXT = Pattern.compile(
-		"\\s*\\(\\d+\\)(\\.(?:smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|sfc|smc|z64|n64|v64|zip|srm|state))$",
+		"\\s*\\(\\d+\\)(\\.(?:smd|bin|gen|md|68k|sgd|sms|gg|sg|nes|fds|unf|unif|sfc|smc|cue|chd|zip|srm|state))$",
 		Pattern.CASE_INSENSITIVE
 	);
 
@@ -107,7 +107,7 @@ public final class RomManager {
 	public File getRomsDir(int consoleType) {
 		if (consoleType == GensNative.CONSOLE_GENESIS) return romsGenesisDir;
 		if (consoleType == GensNative.CONSOLE_NES) return romsNesDir;
-		File dir = new File(storageRoot, "roms/" + (consoleType == GensNative.CONSOLE_SNES ? "snes" : "n64"));
+		File dir = new File(storageRoot, "roms/" + (consoleType == GensNative.CONSOLE_SNES ? "snes" : "ps1"));
 		dir.mkdirs();
 		return dir;
 	}
@@ -115,7 +115,7 @@ public final class RomManager {
 	public File getSavesDir(int consoleType) {
 		if (consoleType == GensNative.CONSOLE_GENESIS) return savesGenesisDir;
 		if (consoleType == GensNative.CONSOLE_NES) return savesNesDir;
-		File dir = new File(storageRoot, "saves/" + (consoleType == GensNative.CONSOLE_SNES ? "snes" : "n64"));
+		File dir = new File(storageRoot, "saves/" + (consoleType == GensNative.CONSOLE_SNES ? "snes" : "ps1"));
 		dir.mkdirs();
 		return dir;
 	}
@@ -123,7 +123,7 @@ public final class RomManager {
 	public File getStatesDir(int consoleType) {
 		if (consoleType == GensNative.CONSOLE_GENESIS) return statesGenesisDir;
 		if (consoleType == GensNative.CONSOLE_NES) return statesNesDir;
-		File dir = new File(storageRoot, "states/" + (consoleType == GensNative.CONSOLE_SNES ? "snes" : "n64"));
+		File dir = new File(storageRoot, "states/" + (consoleType == GensNative.CONSOLE_SNES ? "snes" : "ps1"));
 		dir.mkdirs();
 		return dir;
 	}
@@ -165,7 +165,7 @@ public final class RomManager {
 	private static int detectConsole(String name) {
 		String low = name.toLowerCase(Locale.ROOT);
 		if (low.endsWith(".sfc") || low.endsWith(".smc")) return GensNative.CONSOLE_SNES;
-		if (low.endsWith(".z64") || low.endsWith(".n64") || low.endsWith(".v64")) return GensNative.CONSOLE_N64;
+		if (low.endsWith(".cue") || low.endsWith(".chd")) return GensNative.CONSOLE_PS1;
 		if (isNesExtension(low)) return GensNative.CONSOLE_NES;
 		return isGenesisExtension(low) ? GensNative.CONSOLE_GENESIS : -1;
 	}
@@ -231,11 +231,23 @@ public final class RomManager {
 	 * .smd deinterleaving, 512-byte headers, and byte-swapping cleanly without corruption.
 	 */
 	public ImportResult importStream(InputStream input, String rawName, int activeTabConsole) throws IOException {
-		String clean = normalizeFileName(rawName);
+		String clean = new File(normalizeFileName(rawName)).getName();
 		String low = clean.toLowerCase(Locale.ROOT);
 
-		if (activeTabConsole == GensNative.CONSOLE_N64 && (low.endsWith(".srm") || low.endsWith(".state")))
-			throw new IOException("N64 usa el almacenamiento de EmulatorJS");
+		if (activeTabConsole == GensNative.CONSOLE_PS1 && low.endsWith(".bin"))
+			return copyRom(input, stripExtension(clean) + ".bin", GensNative.CONSOLE_PS1);
+		if (low.endsWith(".cue")) {
+			String stem = stripExtension(clean);
+			String cue = new String(readAllBytes(input, 65536), java.nio.charset.StandardCharsets.UTF_8);
+			java.util.regex.Matcher files = Pattern.compile("(?im)^\\s*FILE\\s+(.+)$").matcher(cue);
+			String target = "\"" + stem + ".bin\" BINARY";
+			if (!files.find() || !files.group(1).trim().equalsIgnoreCase(target) || files.find())
+				throw new IOException("El CUE debe referenciar un solo BIN con el mismo nombre");
+			String normalized = files.replaceFirst(java.util.regex.Matcher.quoteReplacement("FILE " + target));
+			writeBytesAtomic(new File(getRomsDir(GensNative.CONSOLE_PS1), stem + ".cue"),
+				normalized.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			return new ImportResult(GensNative.CONSOLE_PS1, clean);
+		}
 		if (low.endsWith(".srm")) {
 			byte[] bytes = readAllBytes(input, 2 * 1024 * 1024);
 			File dst = new File(getSavesDir(activeTabConsole), clean);
@@ -257,6 +269,8 @@ public final class RomManager {
 					if (entry.isDirectory()) continue;
 					String entryName = new File(entry.getName()).getName();
 					if (entryName.startsWith("._") || entry.getName().contains("__MACOSX")) continue;
+					if (detectConsole(entryName) == GensNative.CONSOLE_PS1 || (activeTabConsole == GensNative.CONSOLE_PS1 && entryName.toLowerCase(Locale.ROOT).endsWith(".bin")))
+						throw new IOException("Descomprimí el disco e importalo desde PS1");
 					if (isAnyRomExtension(entryName)) return importRom(zis, entryName);
 				}
 			}
@@ -268,7 +282,11 @@ public final class RomManager {
 	private ImportResult importRom(InputStream input, String name) throws IOException {
 		int type = detectConsole(name);
 		if (type < 0) throw new IOException("Formato no compatible: " + name);
-		int limit = type == GensNative.CONSOLE_N64 ? 64 : 16;
+		return copyRom(input, name, type);
+	}
+
+	private ImportResult copyRom(InputStream input, String name, int type) throws IOException {
+		int limit = type == GensNative.CONSOLE_PS1 ? 1024 : 16;
 		File dir = getRomsDir(type);
 		File tmp = File.createTempFile("rom", ".tmp", dir);
 		int size = 0;

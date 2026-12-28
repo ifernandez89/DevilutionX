@@ -24,6 +24,7 @@ namespace {
 constexpr int kConsoleGenesis = 0;
 constexpr int kConsoleNes = 1;
 constexpr int kConsoleSnes = 2;
+constexpr int kConsolePs1 = 3;
 
 constexpr unsigned kMdPad3Button = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 0);
 constexpr unsigned kMdPad6Button = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1);
@@ -168,7 +169,7 @@ void CoreLogCallback(enum retro_log_level level, const char *fmt, ...)
 	va_start(ap, fmt);
 	vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
-	__android_log_print(prio, gActiveConsole == kConsoleNes ? "FCEUmm" : gActiveConsole == kConsoleSnes ? "Snes9x" : "GenesisPlusGX", "%s", buf);
+	__android_log_print(prio, gActiveConsole == kConsolePs1 ? "PCSX" : gActiveConsole == kConsoleNes ? "FCEUmm" : gActiveConsole == kConsoleSnes ? "Snes9x" : "GenesisPlusGX", "%s", buf);
 }
 
 bool EnvironmentCallback(unsigned cmd, void *data)
@@ -448,9 +449,10 @@ Java_org_retrohub_gens_GensNative_nativeLoadRom(
 
 	UnloadCoreLocked();
 
-	if (consoleType < kConsoleGenesis || consoleType > kConsoleSnes) return JNI_FALSE;
+	if (consoleType < kConsoleGenesis || consoleType > kConsolePs1) return JNI_FALSE;
 	gActiveConsole = consoleType;
-	const char *coreSoname = gActiveConsole == kConsoleSnes ? "libcore_snes.so"
+	const char *coreSoname = gActiveConsole == kConsolePs1 ? "libcore_ps1.so"
+	    : gActiveConsole == kConsoleSnes ? "libcore_snes.so"
 	    : gActiveConsole == kConsoleNes ? "libcore_nes.so" : "libcore_genesis.so";
 	if (!gCore.Open(coreSoname)) {
 		return JNI_FALSE;
@@ -478,31 +480,33 @@ Java_org_retrohub_gens_GensNative_nativeLoadRom(
 	gCore.init();
 	gCoreInitialized = true;
 
-	std::ifstream file(romPath, std::ios::binary | std::ios::ate);
-	if (!file.is_open()) {
-		LOGE("Cannot open ROM file: %s", romPath.c_str());
-		UnloadCoreLocked();
-		return JNI_FALSE;
-	}
-	const std::streamsize size = file.tellg();
-	if (size <= 0) {
-		LOGE("Empty ROM file: %s", romPath.c_str());
-		UnloadCoreLocked();
-		return JNI_FALSE;
-	}
-	file.seekg(0, std::ios::beg);
-	std::vector<uint8_t> romData(static_cast<size_t>(size));
-	if (!file.read(reinterpret_cast<char *>(romData.data()), size)) {
-		LOGE("Failed reading ROM file: %s", romPath.c_str());
-		UnloadCoreLocked();
-		return JNI_FALSE;
-	}
-
 	struct retro_game_info gameInfo {};
 	gameInfo.path = romPath.c_str();
-	gameInfo.data = romData.data();
-	gameInfo.size = romData.size();
-	gameInfo.meta = nullptr;
+	std::vector<uint8_t> romData;
+	// PCSX streams disc sectors and resolves tracks relative to the CUE.
+	if (gActiveConsole != kConsolePs1) {
+		std::ifstream file(romPath, std::ios::binary | std::ios::ate);
+		if (!file.is_open()) {
+			LOGE("Cannot open ROM file: %s", romPath.c_str());
+			UnloadCoreLocked();
+			return JNI_FALSE;
+		}
+		const std::streamsize size = file.tellg();
+		if (size <= 0) {
+			LOGE("Empty ROM file: %s", romPath.c_str());
+			UnloadCoreLocked();
+			return JNI_FALSE;
+		}
+		file.seekg(0, std::ios::beg);
+		romData.resize(static_cast<size_t>(size));
+		if (!file.read(reinterpret_cast<char *>(romData.data()), size)) {
+			LOGE("Failed reading ROM file: %s", romPath.c_str());
+			UnloadCoreLocked();
+			return JNI_FALSE;
+		}
+		gameInfo.data = romData.data();
+		gameInfo.size = romData.size();
+	}
 
 	if (!gCore.load_game(&gameInfo)) {
 		LOGE("retro_load_game failed for: %s (core=%s)", romPath.c_str(), coreSoname);

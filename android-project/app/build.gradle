@@ -16,6 +16,13 @@ def stageHellfire = tasks.register("stageHellfire", Sync) {
 	into expansionAssets
 }
 
+// Lint also reads the generated asset directory independently of mergeAssets.
+tasks.configureEach {
+	if (name == "preBuild" || name.contains("Lint")) {
+		dependsOn(stageHellfire)
+	}
+}
+
 android {
 	sourceSets.main.assets.srcDir(expansionAssets)
 	ndkVersion '28.0.13004108'

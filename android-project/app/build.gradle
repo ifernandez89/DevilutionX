@@ -6,7 +6,18 @@ if (buildAsApplication) {
 	apply plugin: 'com.android.library'
 }
 
+// Stage the expansion once for both ABIs, independently of native build caches.
+def expansionAssets = layout.buildDirectory.dir("generated/hellfireAssets")
+def stageHellfire = tasks.register("stageHellfire", Sync) {
+	from("../../mods/Hellfire") {
+		exclude "txtdata/sound/effects-unused.tsv"
+		into "mods/Hellfire"
+	}
+	into expansionAssets
+}
+
 android {
+	sourceSets.main.assets.srcDir(expansionAssets)
 	ndkVersion '28.0.13004108'
 	compileSdk 35
 	defaultConfig {
@@ -42,7 +53,7 @@ android {
 	}
 	applicationVariants.all { variant ->
 		tasks["merge${variant.name.capitalize()}Assets"]
-			.dependsOn("externalNativeBuild${variant.name.capitalize()}")
+			.dependsOn("externalNativeBuild${variant.name.capitalize()}", stageHellfire)
 	}
 	if (!project.hasProperty('EXCLUDE_NATIVE_LIBS')) {
 		sourceSets.main {

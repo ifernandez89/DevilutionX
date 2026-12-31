@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## Pending improvements
+
+- [ ] **Nightmare Encounters** — Create an optional Lua/TSV mod with new enemies, minibosses and special encounters using existing animations. Keep both original campaigns unchanged when the mod is disabled.
+  - Before release, test copies of existing Diablo (.sv) and Hellfire (.hsv) saves. Verify that each loads, saves and reloads with the mod enabled, then check what happens when the mod is disabled after saving during a custom encounter. Prevent incompatible loads or data loss.
+
 ## 2026-12-31 — Nightmare Android (versionCode 31)
 
 - Bundle the Hellfire Lua initializer and expansion data in the APK and mount them only in Hellfire mode.

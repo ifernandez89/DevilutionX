@@ -119,9 +119,12 @@ public class DevilutionXSDLActivity extends SDLActivity {
 	@Override
 	protected String[] getArguments() {
 		String externalDir = fileManager.getExternalFilesDirectory();
+		String mode = fileManager.isHellfireMode() && fileManager.getMissingHellfireMpqs().isEmpty()
+			? "--hellfire" : "--diablo";
 
 		if (BuildConfig.DEBUG) {
 			return new String[]{
+				mode,
 				"--data-dir",
 				externalDir,
 				"--config-dir",
@@ -133,6 +136,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
 		}
 
 		return new String[]{
+			mode,
 			"--data-dir",
 			externalDir,
 			"--config-dir",

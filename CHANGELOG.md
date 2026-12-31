@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-31 — Nightmare Android (versionCode 31)
+
+- Bundle the Hellfire Lua initializer and expansion data in the APK and mount them only in Hellfire mode.
+- Pass the selected mode to SDL and list missing expansion MPQs before launch.
+- Check the packaged script, monster table and title art before publishing the APK.
+
 ## 2026-12-28 — RetroHub PS1 3.1
 
 - Replaced Android N64 WebView with native PCSX-ReARMed, digital controls and file-backed CHD or single-BIN CUE discs.

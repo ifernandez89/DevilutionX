@@ -60,7 +60,12 @@ SDL_IOStream *OpenOptionalRWops(const std::string &path)
 {
 	// SDL always logs an error in Debug mode.
 	// We check the file presence in Debug mode to avoid this.
+#ifdef __ANDROID__
+	// Relative paths can point inside the APK, invisible to FileExists.
+	if (IsDebugLogging() && path.starts_with('/') && !FileExists(path.c_str()))
+#else
 	if (IsDebugLogging() && !FileExists(path.c_str()))
+#endif
 		return nullptr;
 	return SDL_IOFromFile(path.c_str(), "rb");
 };
@@ -500,6 +505,13 @@ void LoadModArchives(std::span<const std::string_view> modnames)
 			OverridePaths.emplace_back(targetPath);
 		}
 	}
+#ifdef __ANDROID__
+	// Only mount bundled expansion tables while Hellfire is active.
+	for (const std::string_view modname : modnames) {
+		if (modname == "Hellfire")
+			OverridePaths.emplace_back("mods/Hellfire/");
+	}
+#endif
 	OverridePaths.emplace_back(paths::PrefPath());
 
 	int priority = 10000;

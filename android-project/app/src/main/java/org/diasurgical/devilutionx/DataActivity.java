@@ -87,7 +87,8 @@ public class DataActivity extends Activity {
 		SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 		boolean autoLaunch = prefs.getBoolean(KEY_AUTO_LAUNCH, false);
 
-		if (autoLaunch && !openManager && !autoPicker && !isMissingGameData()) {
+		if (autoLaunch && !openManager && !autoPicker && !isMissingGameData()
+				&& (!fileManager.isHellfireMode() || fileManager.getMissingHellfireMpqs().isEmpty())) {
 			autoLaunchedOnce = true;
 			launchGameActivity();
 			return;
@@ -241,8 +242,10 @@ public class DataActivity extends Activity {
 		// Play button state
 		playButton.setEnabled(hasBase && pendingDownloads == 0);
 		playButton.setAlpha(hasBase ? 1.0f : 0.45f);
-		if (hasBase) {
-			playButton.setText(hellfireMode && missingHf.isEmpty()
+		if (hasBase && hellfireMode && !missingHf.isEmpty()) {
+			playButton.setText("FALTAN ARCHIVOS DE HELLFIRE");
+		} else if (hasBase) {
+			playButton.setText(hellfireMode
 				? "🔥  JUGAR HELLFIRE NIGHTMARE"
 				: "⚔️  JUGAR DIABLO NIGHTMARE");
 		} else {
@@ -265,6 +268,11 @@ public class DataActivity extends Activity {
 	public void startGame(View view) {
 		if (isMissingGameData()) {
 			Toast.makeText(getApplicationContext(), getString(R.string.missing_game_data), Toast.LENGTH_SHORT).show();
+			return;
+		}
+		List<String> missing = fileManager.getMissingHellfireMpqs();
+		if (fileManager.isHellfireMode() && !missing.isEmpty()) {
+			Toast.makeText(this, "Faltan archivos de Hellfire: " + joinList(missing, ", "), Toast.LENGTH_LONG).show();
 			return;
 		}
 		fileManager.ensureNightmareDefaults(false);

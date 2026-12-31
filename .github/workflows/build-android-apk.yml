@@ -6,6 +6,7 @@ on:
       - master
     paths:
       - 'android-project/**'
+      - 'mods/Hellfire/**'
       - 'Source/**'
       - 'CMake/**'
       - 'CMakeLists.txt'
@@ -70,6 +71,9 @@ jobs:
             find android-project/app/build/outputs -maxdepth 4 -ls
             exit 1
           fi
+          for file in lua/mods/Hellfire/init.lua txtdata/monsters/monstdat.tsv ui_art/hf_titlew.clx; do
+            unzip -p "$APK_SRC" "assets/mods/Hellfire/$file" | cmp - "mods/Hellfire/$file"
+          done
           cp "$APK_SRC" "Diablo-Nightmare-Android-arm64-armv7.apk"
           ls -lh "Diablo-Nightmare-Android-arm64-armv7.apk"
           sha256sum "Diablo-Nightmare-Android-arm64-armv7.apk"

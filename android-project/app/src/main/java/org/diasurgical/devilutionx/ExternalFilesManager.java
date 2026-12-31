@@ -338,11 +338,14 @@ public class ExternalFilesManager {
 
 	public boolean isHellfireMode() {
 		String ini = readIniText();
-		if (ini.contains("Game=2")) {
-			return false;
-		}
-		if (ini.contains("Game=1") || ini.contains("Hellfire=1")) {
-			return true;
+		boolean gameMode = false;
+		for (String line : ini.split("\n")) {
+			String trimmed = line.trim();
+			if (trimmed.startsWith("[")) {
+				gameMode = trimmed.equalsIgnoreCase("[GameMode]");
+			} else if (gameMode && trimmed.matches("(?i)Game\\s*=\\s*[12]")) {
+				return trimmed.endsWith("1");
+			}
 		}
 		return getMissingHellfireMpqs().isEmpty();
 	}
